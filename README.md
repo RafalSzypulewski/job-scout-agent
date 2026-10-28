@@ -99,6 +99,7 @@ src/job_scout/
 tests/
   fixtures/              saved emails and the expected digest used by the tests
 scoring.toml             keyword points used for scoring
+master_cv.example.yaml   template for your master CV
 ```
 
 ## Testing
@@ -124,6 +125,10 @@ GitHub Actions runs the suite on Python 3.12 and 3.15 for every pull request and
 
 Known gap: `tests/fixtures/nofluffjobs_alert_STANDIN.eml` is a **made-up** email in the usual shape of a job alert, not a real one. It will be replaced with a real alert (personal data removed). See [tests/fixtures/README.md](tests/fixtures/README.md).
 
+## Master CV
+
+The CV tailor (coming next) builds each tailored CV from a master CV: one file listing every true fact about you, each with an id. Copy [`master_cv.example.yaml`](master_cv.example.yaml) to `master_cv.yaml` and fill it in; the comments at the top explain the rules.
+
 ## Privacy
 
-The real master CV (`master_cv.yaml`), API keys (`.env`) and the local database (`data/`) are gitignored and never committed.
+The real master CV (`master_cv.yaml`), API keys (`.env`) and the local database (`data/`) are gitignored and never committed. `master_cv.example.yaml` holds placeholders only.
