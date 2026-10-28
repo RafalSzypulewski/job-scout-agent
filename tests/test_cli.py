@@ -1,4 +1,5 @@
 import smtplib
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -38,7 +39,7 @@ def test_list_shows_stored_offers(tmp_path):
     runner.invoke(app, ["ingest", str(NFJ_ALERT), "--db", db])
     result = runner.invoke(app, ["list", "--db", db])
     assert result.exit_code == 0
-    assert "Junior QA Engineer | Acme Software | Gdańsk" in result.output
+    assert "#1 | Junior QA Engineer | Acme Software | Gdańsk" in result.output
     assert "Manual Tester | Sopot Games | Sopot | -" in result.output
 
 
@@ -218,3 +219,60 @@ def test_cv_check_invalid_yaml_fails(tmp_path):
 def test_cv_check_missing_file_fails(tmp_path):
     result = runner.invoke(app, ["cv", "check", str(tmp_path / "nope.yaml")])
     assert result.exit_code != 0
+
+
+def track(db, *args):
+    return runner.invoke(app, ["track", *args, "--db", db])
+
+
+def test_track_offer_through_to_interview(tmp_path):
+    db = str(tmp_path / "offers.db")
+    runner.invoke(app, ["ingest", str(NFJ_ALERT), "--db", db])
+
+    added = track(db, "add", "1")
+    assert added.exit_code == 0, added.output
+    assert "Tracking #1 (saved)" in added.output
+    assert track(db, "status", "1", "applied").exit_code == 0
+    assert track(db, "status", "1", "interview").exit_code == 0
+
+    today = date.today().isoformat()
+    listed = track(db, "list")
+    assert (
+        f"#1 | Junior QA Engineer | Acme Software | saved {today} → applied {today} → interview {today}"
+        " | https://nofluffjobs.com/pl/job/junior-qa-engineer-acme-gdansk"
+    ) in listed.output
+
+
+def test_track_offer_found_elsewhere(tmp_path):
+    db = str(tmp_path / "offers.db")
+    result = track(db, "add", "--title", "Tester", "--company", "Local Shop", "--url", "https://shop.pl/jobs/1")
+    assert result.exit_code == 0, result.output
+    assert "| Tester | Local Shop | saved " in track(db, "list").output
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        [],  # neither
+        ["1", "--title", "Tester", "--company", "Shop"],  # both
+        ["--title", "Tester"],  # company missing
+        ["--url", "https://shop.pl/jobs/1"],  # title and company missing
+    ],
+)
+def test_track_add_needs_offer_or_title_and_company(tmp_path, args):
+    result = track(str(tmp_path / "offers.db"), "add", *args)
+    assert result.exit_code == 1
+    assert "Give either an offer number, or --title and --company" in result.output
+
+
+def test_track_errors_are_reported(tmp_path):
+    db = str(tmp_path / "offers.db")
+    assert "There is no offer #5" in track(db, "add", "5").output
+    track(db, "add", "--title", "Tester", "--company", "Shop")
+    bad = track(db, "status", "1", "hired")
+    assert bad.exit_code == 1
+    assert "Unknown status 'hired'" in bad.output
+
+
+def test_track_list_when_empty(tmp_path):
+    assert "Nothing tracked yet." in track(str(tmp_path / "offers.db"), "list").output
