@@ -8,7 +8,7 @@ from pathlib import Path
 import typer
 from dotenv import load_dotenv
 
-from job_scout import inbox, mailer, master_cv, storage, tracker
+from job_scout import cv_layout, cv_render, inbox, mailer, master_cv, storage, tailored_cv, tracker
 from job_scout.digest import render_digest
 from job_scout.scoring import load_rules
 from job_scout.sources import nofluffjobs
@@ -182,3 +182,52 @@ def track_list(db: Path = DEFAULT_DB) -> None:
     for a in applications:
         history = " → ".join(f"{status} {day}" for status, day in a.history)
         typer.echo(f"#{a.id} | {a.title} | {a.company} | {history} | {a.url or '-'}")
+
+
+@cv_app.command("render")
+def cv_render_cmd(
+    tailored_path: Path = typer.Argument(..., exists=True, dir_okay=False, help="Tailored CV (JSON)."),
+    cv_path: Path = typer.Option(DEFAULT_CV, "--cv", exists=True, dir_okay=False, help="Master CV."),
+    pdf: bool = typer.Option(False, "--pdf", help="Also write a PDF."),
+    font: Path | None = typer.Option(
+        None, exists=True, dir_okay=False, help="TrueType font for the PDF, if no system font is found."
+    ),
+) -> None:
+    """Fact-check a tailored CV against the master CV and write it as DOCX (and PDF)."""
+    try:
+        cv = master_cv.load(cv_path)
+        tailored = tailored_cv.load(tailored_path)
+    except (master_cv.CVError, tailored_cv.TailoredCVError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1)
+    report = master_cv.check(cv)
+    if report.errors:
+        typer.echo(f"{cv_path} has errors; fix them first (see `scout cv check`).", err=True)
+        raise typer.Exit(1)
+    problems = tailored_cv.verify(tailored, set(report.ids))
+    if problems:
+        for problem in problems:
+            typer.echo(f"REJECTED {problem}")
+        raise typer.Exit(1)
+
+    fonts = None
+    if pdf:
+        fonts = (font, font) if font else cv_render.find_font()
+        if fonts is None:
+            typer.echo("No font with Polish letters found; pass one with --font path/to/font.ttf", err=True)
+            raise typer.Exit(1)
+
+    blocks = cv_layout.build(tailored, cv)
+    docx_path = tailored_path.with_suffix(".docx")
+    cv_render.to_docx(blocks, docx_path)
+    typer.echo(f"Saved {docx_path}")
+    if fonts:
+        pdf_path = tailored_path.with_suffix(".pdf")
+        cv_render.to_pdf(blocks, pdf_path, fonts)
+        typer.echo(f"Saved {pdf_path}")
+
+    gaps = tailored.get("gaps") or []
+    if gaps:
+        typer.echo("Gaps to prepare for the interview:")
+        for gap in gaps:
+            typer.echo(f"- {gap}")
