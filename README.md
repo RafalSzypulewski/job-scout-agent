@@ -1,4 +1,6 @@
 # job-scout-agent
+[![tests](https://github.com/RafalSzypulewski/job-scout-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/RafalSzypulewski/job-scout-agent/actions/workflows/tests.yml)
+
 Python agent that collects QA job offers in Tricity, ranks them, and tailors a CV to each one — with a full pytest suite and CI.
 
 ## Status
@@ -68,6 +70,8 @@ What is tested:
 - **CLI:** a full ingest → ingest again → list run against a temporary database
 
 Tests never touch live websites or a real inbox: everything runs on saved files and a temporary database.
+
+GitHub Actions runs the suite on Python 3.12 and 3.15 for every pull request and every push to `main` (see `.github/workflows/tests.yml`).
 
 Known gap: `tests/fixtures/nofluffjobs_alert_STANDIN.eml` is a **made-up** email in the usual shape of a job alert, not a real one. It will be replaced with a real alert (personal data removed). See [tests/fixtures/README.md](tests/fixtures/README.md).
 
