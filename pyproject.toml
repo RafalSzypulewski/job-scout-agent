@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pypdf>=5", "pytest>=8"]
+dev = ["pypdf>=5", "pytest>=8", "pytest-cov>=6"]
 
 [project.scripts]
 scout = "job_scout.cli:app"
@@ -28,3 +28,5 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# An unclosed database connection fails the tests instead of being a silent warning.
+filterwarnings = ["error::ResourceWarning"]

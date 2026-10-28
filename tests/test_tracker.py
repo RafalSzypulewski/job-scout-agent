@@ -16,7 +16,8 @@ ACME = Offer("nofluffjobs", "https://nofluffjobs.com/pl/job/qa-acme", "QA Engine
 def conn(tmp_path):
     conn = storage.connect(tmp_path / "offers.db")
     storage.save_offers(conn, [ACME])  # offer #1
-    return conn
+    yield conn
+    conn.close()
 
 
 def test_add_from_offer_copies_offer_and_starts_as_saved(conn):
@@ -80,4 +81,4 @@ def test_histories_stay_with_their_application(conn):
 def test_tracker_does_not_affect_digest(conn):
     tracker.add_manual(conn, "Tester", "Local Shop", None, DAY1)
     offers, _ = storage.undigested_offers(conn)
-    assert offers == [ACME]
+    assert offers == [(1, ACME)]
