@@ -52,6 +52,8 @@ To read alerts from Gmail, copy `.env.example` to `.env` and fill in the alerts 
 
 Offers are stored in `data/offers.db`; use `--db` to point at another file. Emails from senders other than No Fluff Jobs are skipped for now.
 
+The digest table starts with each offer's number (`#`), so you can start tracking one straight from the digest email with `scout track add <#>`.
+
 `fetch` picks up alert emails by date, read or unread, so opening an alert in Gmail does not hide it. Emails seen before are harmless: their offers are already stored and get skipped. The inbox is opened read-only, so nothing in the mailbox changes.
 
 Each offer appears in exactly one digest. Running `digest` again with nothing new prints "No new offers since the last digest." and writes no file.
@@ -134,6 +136,9 @@ master_cv.example.yaml   template for your master CV
 
 ```bash
 .venv/Scripts/python -m pytest
+
+# With a coverage report, listing the lines no test runs
+.venv/Scripts/python -m pytest --cov=job_scout --cov-report=term-missing
 ```
 
 What is tested:
@@ -142,7 +147,7 @@ What is tested:
 - **Duplicate detection:** link variants, case and spacing, different cities, missing location
 - **Storage:** repeated runs, duplicates inside one batch, the same job from another board, data kept after reopening the database, which offers have already been in a digest
 - **Scoring:** letter case, multi-word and Polish keywords, negative points, whole-word matching ("lead" does not match "Leading"), each keyword counted once, and that `scoring.toml` loads
-- **Digest:** the generated Markdown is compared with a saved expected file (`tests/fixtures/digest_expected.md`), plus singular wording and stable order for equal scores
+- **Digest:** the generated Markdown, with offer numbers, is compared with a saved expected file (`tests/fixtures/digest_expected.md`), plus singular wording and stable order for equal scores
 - **Inbox (IMAP):** search by sender and date, English month names regardless of system language, read-only access that leaves emails unread; a fake IMAP server stands in for Gmail
 - **Email digest:** headers, the plain-text and HTML versions (table, links, Polish letters); a fake SMTP server records messages instead of sending them
 - **Tracker:** adding from an offer or by hand, the same offer twice, unknown offers, applications and statuses, status history kept in order with dates and per application, and that tracking leaves the digest alone
@@ -151,11 +156,11 @@ What is tested:
 - **CV tailor:** requirements read from a reply wrapped in text or code fences, unusable requirement replies, a valid CV on the first try, the prompt holding facts and requirements but no contact details, an invented fact sent back with the problem and fixed on retry, a non-JSON reply retried, and giving up after 3 attempts; a fake AI returns prepared replies
 - **AI call (`claude -p`):** the prompt on stdin in an empty temporary folder, the reply text, `claude` not installed, an error reported by Claude, output that is not JSON, and a timeout; a fake process stands in for `claude`
 - **Master CV check:** a valid CV passes clean; the template gives only placeholder warnings; every error rule (ids, required fields, evidence links, date formats including full dates and bare years, levels, sections of the wrong shape) and invalid YAML, duplicate keys and a non-mapping file
-- **CLI:** full ingest → list, ingest → digest → digest-again and fetch → fetch-again runs against a temporary database, plus a missing rules file, missing credentials and a wrong password; `digest --email` recipient choice, nothing sent when there is nothing new, and a failed send keeping offers for the next digest; `cv check` on the template, on a file with errors, on invalid YAML and on a missing file; `track` from adding an offer to an interview, an offer found elsewhere, wrong argument combinations and an empty list; `cv render` writing DOCX and PDF, rejecting an invented fact without writing files, refusing a master CV with errors, and a missing font; `cv tailor` writing JSON, DOCX and PDF, and an AI failure writing nothing
+- **CLI:** full ingest → list, ingest → digest → digest-again and fetch → fetch-again runs against a temporary database, plus a missing rules file, missing credentials (pointing to repository secrets when running on GitHub Actions), a wrong password, singular wording, and every command closing the database; `digest --email` recipient choice, nothing sent when there is nothing new, and a failed send keeping offers for the next digest; `cv check` on the template, on a file with errors, on invalid YAML and on a missing file; `track` from adding an offer to an interview, an offer found elsewhere, wrong argument combinations and an empty list; `cv render` writing DOCX and PDF, rejecting an invented fact without writing files, refusing a master CV with errors, and a missing font; `cv tailor` writing JSON, DOCX and PDF, and an AI failure writing nothing
 
-Tests never touch live websites, a real inbox, real credentials or Claude: everything runs on saved files and a temporary database.
+Tests never touch live websites, a real inbox, real credentials or Claude: everything runs on saved files and a temporary database. An unclosed database connection fails the tests (`filterwarnings` in `pyproject.toml`).
 
-GitHub Actions runs the suite on Python 3.12 and 3.15 for every pull request and every push to `main` (see `.github/workflows/tests.yml`).
+GitHub Actions runs the suite on Python 3.12 and 3.15 for every pull request and every push to `main` (see `.github/workflows/tests.yml`), with a coverage report in the log and as a table on each run's summary page.
 
 Known gap: `tests/fixtures/nofluffjobs_alert_STANDIN.eml` is a **made-up** email in the usual shape of a job alert, not a real one. It will be replaced with a real alert (personal data removed). See [tests/fixtures/README.md](tests/fixtures/README.md).
 

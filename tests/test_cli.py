@@ -1,5 +1,6 @@
 import json
 import smtplib
+import sqlite3
 from datetime import date
 from pathlib import Path
 
@@ -93,10 +94,10 @@ def test_fetch_stores_offers_then_skips_them(fake_inbox, tmp_path):
 
     first = runner.invoke(app, ["fetch", "--db", db])
     assert first.exit_code == 0, first.output
-    assert "1 alert emails, 4 offers found, 3 new" in first.output
+    assert "1 alert email, 4 offers found, 3 new" in first.output
 
     second = runner.invoke(app, ["fetch", "--db", db])
-    assert "1 alert emails, 4 offers found, 0 new" in second.output
+    assert "1 alert email, 4 offers found, 0 new" in second.output
 
 
 def test_fetch_without_credentials_fails(fake_inbox, monkeypatch, tmp_path):
@@ -206,7 +207,7 @@ def test_cv_check_reports_errors_and_fails(tmp_path):
     result = runner.invoke(app, ["cv", "check", str(path)])
     assert result.exit_code == 1
     assert "ERROR    about #2: id 'a-1' is already used by about #1" in result.output
-    assert "1 errors, 0 warnings, 1 ids" in result.output
+    assert "1 error, 0 warnings, 1 id" in result.output
 
 
 def test_cv_check_invalid_yaml_fails(tmp_path):
@@ -379,3 +380,44 @@ def test_cv_tailor_reports_ai_failure_and_writes_nothing(monkeypatch, tmp_path):
     assert result.exit_code == 1
     assert "Tailoring failed: `claude -p` reported an error: Usage limit reached" in result.output
     assert sorted(p.name for p in tmp_path.iterdir()) == ["acme.txt"]
+
+
+def test_ingest_wording_for_one_offer(tmp_path):
+    eml = tmp_path / "one.eml"
+    raw = NFJ_ALERT.read_text(encoding="utf-8")
+    start = raw.index('<a href="https://nofluffjobs.com/pl/job/test-automation')
+    end = raw.index("<p><a href")
+    eml.write_text(raw[:start] + raw[end:], encoding="utf-8")  # keeps only the first offer
+    result = runner.invoke(app, ["ingest", str(eml), "--db", str(tmp_path / "o.db")])
+    assert "one.eml: 1 offer found, 1 new" in result.output
+
+
+def test_missing_login_on_github_actions_points_to_secrets(fake_inbox, monkeypatch, tmp_path):
+    monkeypatch.delenv("JOB_ALERTS_APP_PASSWORD")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    result = runner.invoke(app, ["fetch", "--db", str(tmp_path / "o.db")])
+    assert result.exit_code == 1
+    assert "as repository secrets (Settings → Secrets and variables → Actions)" in result.output
+    assert ".env" not in result.output
+
+
+def test_commands_close_the_database(monkeypatch, tmp_path):
+    opened = []
+    connect = cli.storage.connect
+
+    def tracking_connect(path):
+        opened.append(connect(path))
+        return opened[-1]
+
+    monkeypatch.setattr(cli.storage, "connect", tracking_connect)
+    db = str(tmp_path / "offers.db")
+    runner.invoke(app, ["ingest", str(NFJ_ALERT), "--db", db])
+    runner.invoke(app, ["list", "--db", db])
+    runner.invoke(app, ["digest", "--db", db, "--rules", RULES, "--out-dir", str(tmp_path)])
+    track(db, "add", "1")
+    track(db, "status", "1", "applied")
+    track(db, "list")
+    assert len(opened) == 6
+    for conn in opened:
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            conn.execute("SELECT 1")

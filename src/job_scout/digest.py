@@ -4,20 +4,21 @@ from job_scout.models import Offer
 from job_scout.scoring import Rules, score
 
 
-def render_digest(offers: list[Offer], rules: Rules, day: date) -> str:
-    """Markdown table of offers, best score first."""
-    scored = sorted(((score(o, rules), o) for o in offers), key=lambda pair: -pair[0])
+def render_digest(offers: list[tuple[int, Offer]], rules: Rules, day: date) -> str:
+    """Markdown table of (offer id, offer) pairs, best score first."""
+    scored = sorted(((score(o, rules), offer_id, o) for offer_id, o in offers), key=lambda row: -row[0])
     count = f"{len(offers)} new offer{'' if len(offers) == 1 else 's'}"
     lines = [
         f"# Job digest — {day.isoformat()}",
         "",
-        f"{count}, best match first.",
+        f"{count}, best match first. Track one with `scout track add <#>`.",
         "",
-        "| Score | Offer | Company | Location | Salary |",
-        "|---:|---|---|---|---|",
+        "| # | Score | Offer | Company | Location | Salary |",
+        "|---:|---:|---|---|---|---|",
     ]
-    for points, o in scored:
+    for points, offer_id, o in scored:
         cells = [
+            str(offer_id),
             str(points),
             f"[{_cell(o.title)}]({o.url})",
             _cell(o.company),

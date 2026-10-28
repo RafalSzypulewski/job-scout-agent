@@ -1,3 +1,5 @@
+from contextlib import closing
+
 import pytest
 
 from job_scout import storage
@@ -8,7 +10,9 @@ ACME = Offer("nofluffjobs", "https://nofluffjobs.com/pl/job/qa-acme", "QA", "Acm
 
 @pytest.fixture
 def conn(tmp_path):
-    return storage.connect(tmp_path / "offers.db")
+    conn = storage.connect(tmp_path / "offers.db")
+    yield conn
+    conn.close()
 
 
 def test_new_offer_is_saved(conn):
@@ -52,7 +56,7 @@ GDYNIA = Offer("nofluffjobs", "https://nofluffjobs.com/pl/job/qa-gdynia", "QA", 
 def test_all_offers_are_undigested_at_first(conn):
     storage.save_offers(conn, [ACME, GDYNIA])
     offers, newest = storage.undigested_offers(conn)
-    assert offers == [ACME, GDYNIA]
+    assert offers == [(1, ACME), (2, GDYNIA)]
     assert newest == 2
 
 
@@ -67,10 +71,12 @@ def test_only_offers_after_last_digest_are_returned(conn):
     storage.save_offers(conn, [ACME])
     storage.mark_digested(conn, storage.undigested_offers(conn)[1])
     storage.save_offers(conn, [GDYNIA])
-    assert storage.undigested_offers(conn)[0] == [GDYNIA]
+    assert storage.undigested_offers(conn)[0] == [(2, GDYNIA)]
 
 
 def test_data_survives_reconnect(tmp_path):
     db = tmp_path / "offers.db"
-    storage.save_offers(storage.connect(db), [ACME])
-    assert len(storage.list_offers(storage.connect(db))) == 1
+    with closing(storage.connect(db)) as first:
+        storage.save_offers(first, [ACME])
+    with closing(storage.connect(db)) as second:
+        assert len(storage.list_offers(second)) == 1

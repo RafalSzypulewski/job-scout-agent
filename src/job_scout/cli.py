@@ -2,6 +2,7 @@ import imaplib
 import json
 import os
 import smtplib
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from email import message_from_binary_file, policy
 from pathlib import Path
@@ -34,9 +35,28 @@ def _credentials() -> tuple[str, str]:
     user = os.environ.get("JOB_ALERTS_EMAIL")
     password = os.environ.get("JOB_ALERTS_APP_PASSWORD")
     if not user or not password:
-        typer.echo("Set JOB_ALERTS_EMAIL and JOB_ALERTS_APP_PASSWORD in .env (see .env.example).", err=True)
+        where = (
+            "as repository secrets (Settings → Secrets and variables → Actions)"
+            if os.environ.get("GITHUB_ACTIONS") == "true"
+            else "in .env (see .env.example)"
+        )
+        typer.echo(f"Set JOB_ALERTS_EMAIL and JOB_ALERTS_APP_PASSWORD {where}.", err=True)
         raise typer.Exit(1)
     return user, password
+
+
+@contextmanager
+def _db(path: Path):
+    """The offers database, closed again when the command is done."""
+    conn = storage.connect(path)
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def _count(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
 
 
 @app.command()
@@ -45,16 +65,16 @@ def ingest(
     db: Path = DEFAULT_DB,
 ) -> None:
     """Read saved alert emails (.eml) and store new offers."""
-    conn = storage.connect(db)
-    for path in files:
-        with path.open("rb") as f:
-            msg = message_from_binary_file(f, policy=policy.default)
-        if not nofluffjobs.is_alert(msg):
-            typer.echo(f"{path.name}: skipped, not a known alert sender")
-            continue
-        offers = nofluffjobs.parse_email(msg)
-        new = storage.save_offers(conn, offers)
-        typer.echo(f"{path.name}: {len(offers)} offers found, {new} new")
+    with _db(db) as conn:
+        for path in files:
+            with path.open("rb") as f:
+                msg = message_from_binary_file(f, policy=policy.default)
+            if not nofluffjobs.is_alert(msg):
+                typer.echo(f"{path.name}: skipped, not a known alert sender")
+                continue
+            offers = nofluffjobs.parse_email(msg)
+            new = storage.save_offers(conn, offers)
+            typer.echo(f"{path.name}: {_count(len(offers), 'offer')} found, {new} new")
 
 
 @app.command()
@@ -71,15 +91,17 @@ def fetch(db: Path = DEFAULT_DB, days: int = 7) -> None:
         messages = inbox.fetch_alerts(imap, nofluffjobs.SENDER_DOMAIN, since)
 
     offers = [o for msg in messages for o in nofluffjobs.parse_email(msg)]
-    new = storage.save_offers(storage.connect(db), offers)
-    typer.echo(f"{len(messages)} alert emails, {len(offers)} offers found, {new} new")
+    with _db(db) as conn:
+        new = storage.save_offers(conn, offers)
+    typer.echo(f"{_count(len(messages), 'alert email')}, {_count(len(offers), 'offer')} found, {new} new")
 
 
 @app.command("list")
 def list_offers(db: Path = DEFAULT_DB) -> None:
     """Print stored offers, newest first."""
-    conn = storage.connect(db)
-    for offer_id, o in storage.list_offers(conn):
+    with _db(db) as conn:
+        offers = storage.list_offers(conn)
+    for offer_id, o in offers:
         typer.echo(f"#{offer_id} | {o.title} | {o.company} | {o.location or '-'} | {o.salary or '-'} | {o.url}")
 
 
@@ -93,29 +115,29 @@ def digest(
     """Score offers saved since the last digest and write them to a Markdown file."""
     if email:
         user, password = _credentials()
-    conn = storage.connect(db)
-    offers, newest_id = storage.undigested_offers(conn)
-    if not offers:
-        typer.echo("No new offers since the last digest.")
-        return
-    now = datetime.now()
-    text = render_digest(offers, load_rules(rules), now.date())
+    with _db(db) as conn:
+        offers, newest_id = storage.undigested_offers(conn)
+        if not offers:
+            typer.echo("No new offers since the last digest.")
+            return
+        now = datetime.now()
+        text = render_digest(offers, load_rules(rules), now.date())
 
-    # Send before marking offers as digested, so a failed send loses nothing.
-    if email:
-        to = os.environ.get("DIGEST_TO") or user
-        subject = f"Job digest — {now.date().isoformat()} ({len(offers)} new)"
-        try:
-            mailer.send(mailer.build_message(text, user, to, subject), user, password)
-        except smtplib.SMTPAuthenticationError:
-            typer.echo(LOGIN_FAILED, err=True)
-            raise typer.Exit(1)
-        typer.echo(f"Sent to {to}")
+        # Send before marking offers as digested, so a failed send loses nothing.
+        if email:
+            to = os.environ.get("DIGEST_TO") or user
+            subject = f"Job digest — {now.date().isoformat()} ({len(offers)} new)"
+            try:
+                mailer.send(mailer.build_message(text, user, to, subject), user, password)
+            except smtplib.SMTPAuthenticationError:
+                typer.echo(LOGIN_FAILED, err=True)
+                raise typer.Exit(1)
+            typer.echo(f"Sent to {to}")
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"digest-{now:%Y-%m-%d-%H%M%S}.md"
-    path.write_text(text, encoding="utf-8")
-    storage.mark_digested(conn, newest_id)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        path = out_dir / f"digest-{now:%Y-%m-%d-%H%M%S}.md"
+        path.write_text(text, encoding="utf-8")
+        storage.mark_digested(conn, newest_id)
     typer.echo(text)
     typer.echo(f"Saved to {path}")
 
@@ -133,7 +155,10 @@ def cv_check(path: Path = typer.Argument(DEFAULT_CV, exists=True, dir_okay=False
         typer.echo(f"ERROR    {error}")
     for warning in report.warnings:
         typer.echo(f"WARNING  {warning}")
-    typer.echo(f"{len(report.errors)} errors, {len(report.warnings)} warnings, {len(report.ids)} ids")
+    typer.echo(
+        f"{_count(len(report.errors), 'error')}, {_count(len(report.warnings), 'warning')},"
+        f" {_count(len(report.ids), 'id')}"
+    )
     if report.errors:
         raise typer.Exit(1)
 
@@ -151,12 +176,12 @@ def track_add(
     if (offer is None) == (not manual) or (manual and not (title and company)):
         typer.echo("Give either an offer number, or --title and --company (and optionally --url).", err=True)
         raise typer.Exit(1)
-    conn = storage.connect(db)
     try:
-        if offer is not None:
-            app_id = tracker.add_from_offer(conn, offer, date.today())
-        else:
-            app_id = tracker.add_manual(conn, title, company, url, date.today())
+        with _db(db) as conn:
+            if offer is not None:
+                app_id = tracker.add_from_offer(conn, offer, date.today())
+            else:
+                app_id = tracker.add_manual(conn, title, company, url, date.today())
     except tracker.TrackerError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1)
@@ -167,7 +192,8 @@ def track_add(
 def track_status(application: int, status: str, db: Path = DEFAULT_DB) -> None:
     """Record a new status for a tracked application: applied, interview, offer, rejected, ..."""
     try:
-        tracker.set_status(storage.connect(db), application, status, date.today())
+        with _db(db) as conn:
+            tracker.set_status(conn, application, status, date.today())
     except tracker.TrackerError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1)
@@ -177,7 +203,8 @@ def track_status(application: int, status: str, db: Path = DEFAULT_DB) -> None:
 @track_app.command("list")
 def track_list(db: Path = DEFAULT_DB) -> None:
     """Show tracked applications with their status history."""
-    applications = tracker.list_applications(storage.connect(db))
+    with _db(db) as conn:
+        applications = tracker.list_applications(conn)
     if not applications:
         typer.echo("Nothing tracked yet. Start with `scout track add`.")
     for a in applications:

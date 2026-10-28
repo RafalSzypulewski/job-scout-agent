@@ -70,8 +70,8 @@ def list_offers(conn: sqlite3.Connection) -> list[tuple[int, Offer]]:
     return [(row[0], Offer(*row[1:])) for row in rows]
 
 
-def undigested_offers(conn: sqlite3.Connection) -> tuple[list[Offer], int]:
-    """Offers saved since the last digest, oldest first, and the newest offer id."""
+def undigested_offers(conn: sqlite3.Connection) -> tuple[list[tuple[int, Offer]], int]:
+    """(offer id, offer) pairs saved since the last digest, oldest first, and the newest offer id."""
     last = conn.execute("SELECT COALESCE(MAX(last_offer_id), 0) FROM digests").fetchone()[0]
     rows = conn.execute(
         "SELECT id, source, url, title, company, location, salary"
@@ -79,7 +79,7 @@ def undigested_offers(conn: sqlite3.Connection) -> tuple[list[Offer], int]:
         (last,),
     ).fetchall()
     newest = rows[-1][0] if rows else last
-    return [Offer(*row[1:]) for row in rows], newest
+    return [(row[0], Offer(*row[1:])) for row in rows], newest
 
 
 def mark_digested(conn: sqlite3.Connection, last_offer_id: int) -> None:

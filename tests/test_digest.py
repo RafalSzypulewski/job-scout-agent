@@ -11,12 +11,12 @@ RULES = {
 }
 
 OFFERS = [
-    Offer("nofluffjobs", "https://nofluffjobs.com/pl/job/a", "Junior QA Engineer",
-          "Acme Software", "Gdańsk", "7 000 – 9 500 PLN"),
-    Offer("nofluffjobs", "https://nofluffjobs.com/pl/job/b", "Senior QA Engineer",
-          "Big Corp", "Gdańsk"),
-    Offer("nofluffjobs", "https://nofluffjobs.com/pl/job/c", "Test Automation Engineer | Python",
-          "Baltic Labs", "Zdalnie", "12 000 – 16 000 PLN"),
+    (1, Offer("nofluffjobs", "https://nofluffjobs.com/pl/job/a", "Junior QA Engineer",
+              "Acme Software", "Gdańsk", "7 000 – 9 500 PLN")),
+    (2, Offer("nofluffjobs", "https://nofluffjobs.com/pl/job/b", "Senior QA Engineer",
+              "Big Corp", "Gdańsk")),
+    (3, Offer("nofluffjobs", "https://nofluffjobs.com/pl/job/c", "Test Automation Engineer | Python",
+              "Baltic Labs", "Zdalnie", "12 000 – 16 000 PLN")),
 ]
 
 
@@ -31,7 +31,7 @@ def test_single_offer_wording():
 
 
 def test_equal_scores_keep_original_order():
-    a = Offer("x", "https://x.pl/1", "First", "A")
-    b = Offer("x", "https://x.pl/2", "Second", "B")
+    a = (8, Offer("x", "https://x.pl/1", "First", "A"))
+    b = (9, Offer("x", "https://x.pl/2", "Second", "B"))
     text = render_digest([a, b], RULES, date(2026, 10, 28))
-    assert text.index("First") < text.index("Second")
+    assert text.index("| 8 | 0 | [First]") < text.index("| 9 | 0 | [Second]")
