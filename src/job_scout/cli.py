@@ -1,4 +1,5 @@
 import imaplib
+import json
 import os
 import smtplib
 from datetime import date, datetime, timedelta
@@ -8,7 +9,7 @@ from pathlib import Path
 import typer
 from dotenv import load_dotenv
 
-from job_scout import cv_layout, cv_render, inbox, mailer, master_cv, storage, tailored_cv, tracker
+from job_scout import cv_layout, cv_render, inbox, llm, mailer, master_cv, storage, tailor, tailored_cv, tracker
 from job_scout.digest import render_digest
 from job_scout.scoring import load_rules
 from job_scout.sources import nofluffjobs
@@ -184,45 +185,95 @@ def track_list(db: Path = DEFAULT_DB) -> None:
         typer.echo(f"#{a.id} | {a.title} | {a.company} | {history} | {a.url or '-'}")
 
 
+CV_OPTION = typer.Option(DEFAULT_CV, "--cv", exists=True, dir_okay=False, help="Master CV.")
+PDF_OPTION = typer.Option(False, "--pdf", help="Also write a PDF.")
+FONT_OPTION = typer.Option(
+    None, exists=True, dir_okay=False, help="TrueType font for the PDF, if no system font is found."
+)
+
+
 @cv_app.command("render")
 def cv_render_cmd(
     tailored_path: Path = typer.Argument(..., exists=True, dir_okay=False, help="Tailored CV (JSON)."),
-    cv_path: Path = typer.Option(DEFAULT_CV, "--cv", exists=True, dir_okay=False, help="Master CV."),
-    pdf: bool = typer.Option(False, "--pdf", help="Also write a PDF."),
-    font: Path | None = typer.Option(
-        None, exists=True, dir_okay=False, help="TrueType font for the PDF, if no system font is found."
-    ),
+    cv_path: Path = CV_OPTION,
+    pdf: bool = PDF_OPTION,
+    font: Path | None = FONT_OPTION,
 ) -> None:
     """Fact-check a tailored CV against the master CV and write it as DOCX (and PDF)."""
+    cv, ids = _load_master_cv(cv_path)
     try:
-        cv = master_cv.load(cv_path)
         tailored = tailored_cv.load(tailored_path)
-    except (master_cv.CVError, tailored_cv.TailoredCVError) as e:
+    except tailored_cv.TailoredCVError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1)
-    report = master_cv.check(cv)
-    if report.errors:
-        typer.echo(f"{cv_path} has errors; fix them first (see `scout cv check`).", err=True)
-        raise typer.Exit(1)
-    problems = tailored_cv.verify(tailored, set(report.ids))
+    problems = tailored_cv.verify(tailored, ids)
     if problems:
         for problem in problems:
             typer.echo(f"REJECTED {problem}")
         raise typer.Exit(1)
+    _write_cv(tailored, cv, tailored_path, _pdf_fonts(pdf, font))
 
-    fonts = None
-    if pdf:
-        fonts = (font, font) if font else cv_render.find_font()
-        if fonts is None:
-            typer.echo("No font with Polish letters found; pass one with --font path/to/font.ttf", err=True)
-            raise typer.Exit(1)
 
+@cv_app.command("tailor")
+def cv_tailor_cmd(
+    ad_path: Path = typer.Argument(..., exists=True, dir_okay=False, help="Job ad as a text file."),
+    cv_path: Path = CV_OPTION,
+    pdf: bool = PDF_OPTION,
+    font: Path | None = FONT_OPTION,
+) -> None:
+    """Tailor the master CV to a job ad with Claude, fact-check it and write DOCX (and PDF).
+
+    Saves AD-cv.json next to the ad, so you can edit it and run `scout cv render` again.
+    """
+    cv, ids = _load_master_cv(cv_path)
+    fonts = _pdf_fonts(pdf, font)
+    ad = ad_path.read_text(encoding="utf-8")
+    try:
+        typer.echo("Reading the job ad...")
+        requirements = tailor.extract_requirements(ad, llm.ask)
+        typer.echo("Writing the tailored CV...")
+        tailored = tailor.write_tailored(cv, requirements, ids, llm.ask)
+    except (llm.LLMError, tailor.TailorError) as e:
+        typer.echo(f"Tailoring failed: {e}", err=True)
+        raise typer.Exit(1)
+    json_path = ad_path.with_name(f"{ad_path.stem}-cv.json")
+    json_path.write_text(json.dumps(tailored, ensure_ascii=False, indent=2), encoding="utf-8")
+    typer.echo(f"Saved {json_path}")
+    _write_cv(tailored, cv, json_path, fonts)
+
+
+def _load_master_cv(path: Path) -> tuple[dict, set[str]]:
+    """The master CV and its ids; exits if it cannot be read or has errors."""
+    try:
+        cv = master_cv.load(path)
+    except master_cv.CVError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1)
+    report = master_cv.check(cv)
+    if report.errors:
+        typer.echo(f"{path} has errors; fix them first (see `scout cv check`).", err=True)
+        raise typer.Exit(1)
+    return cv, set(report.ids)
+
+
+def _pdf_fonts(pdf: bool, font: Path | None) -> tuple[Path, Path] | None:
+    if not pdf:
+        return None
+    fonts = (font, font) if font else cv_render.find_font()
+    if fonts is None:
+        typer.echo("No font with Polish letters found; pass one with --font path/to/font.ttf", err=True)
+        raise typer.Exit(1)
+    return fonts
+
+
+def _write_cv(tailored: dict, cv: dict, base: Path, fonts: tuple[Path, Path] | None) -> None:
+    """Write BASE.docx (and BASE.pdf) and print the gaps."""
     blocks = cv_layout.build(tailored, cv)
-    docx_path = tailored_path.with_suffix(".docx")
+    docx_path = base.with_suffix(".docx")
     cv_render.to_docx(blocks, docx_path)
     typer.echo(f"Saved {docx_path}")
     if fonts:
-        pdf_path = tailored_path.with_suffix(".pdf")
+        pdf_path = base.with_suffix(".pdf")
         cv_render.to_pdf(blocks, pdf_path, fonts)
         typer.echo(f"Saved {pdf_path}")
 

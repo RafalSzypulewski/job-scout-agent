@@ -12,10 +12,10 @@ Early work. What exists today:
 - **Scoring** offers with keyword rules from `scoring.toml`
 - A **Markdown digest** of offers saved since the last digest, best match first, optionally sent by email
 - An **application tracker**: offers you saved and applied to, with the date of every status change
-- **Rendering a tailored CV** to DOCX or PDF after a fact check against the master CV
+- A **CV tailor**: Claude reads a job ad and writes a CV from master CV facts only; every line is fact-checked before DOCX or PDF is written
 - A `scout` command-line tool, run by hand locally or on GitHub Actions
 
-Planned next: the CV tailor's AI steps (reading requirements from a job ad and writing the tailored CV) and more job boards.
+Planned next: more job boards.
 
 ## Setup
 
@@ -118,6 +118,8 @@ src/job_scout/
   tailored_cv.py         tailored CV format and fact check
   cv_layout.py           CV content shared by DOCX and PDF
   cv_render.py           writing DOCX and PDF
+  tailor.py              CV tailor: requirements from an ad, tailored CV with retries
+  llm.py                 the one AI call (claude -p)
   storage.py             SQLite storage
   scoring.py             keyword scoring
   digest.py              Markdown digest
@@ -146,10 +148,12 @@ What is tested:
 - **Tracker:** adding from an offer or by hand, the same offer twice, unknown offers, applications and statuses, status history kept in order with dates and per application, and that tracking leaves the digest alone
 - **Fact check:** the example tailored CV passes; invented, missing, empty and non-text fact ids are rejected, as are a missing summary or title, malformed gaps, sections and bullets, and invalid JSON
 - **CV rendering:** the layout of the example compared block by block with the expected result; job headings repeated when facts are not adjacent; optional fields missing; the DOCX read back (order, heading and bullet styles, no tables); the PDF read back with Polish letters and a long CV running onto a second page
+- **CV tailor:** requirements read from a reply wrapped in text or code fences, unusable requirement replies, a valid CV on the first try, the prompt holding facts and requirements but no contact details, an invented fact sent back with the problem and fixed on retry, a non-JSON reply retried, and giving up after 3 attempts; a fake AI returns prepared replies
+- **AI call (`claude -p`):** the prompt on stdin in an empty temporary folder, the reply text, `claude` not installed, an error reported by Claude, output that is not JSON, and a timeout; a fake process stands in for `claude`
 - **Master CV check:** a valid CV passes clean; the template gives only placeholder warnings; every error rule (ids, required fields, evidence links, date formats including full dates and bare years, levels, sections of the wrong shape) and invalid YAML, duplicate keys and a non-mapping file
-- **CLI:** full ingest → list, ingest → digest → digest-again and fetch → fetch-again runs against a temporary database, plus a missing rules file, missing credentials and a wrong password; `digest --email` recipient choice, nothing sent when there is nothing new, and a failed send keeping offers for the next digest; `cv check` on the template, on a file with errors, on invalid YAML and on a missing file; `track` from adding an offer to an interview, an offer found elsewhere, wrong argument combinations and an empty list; `cv render` writing DOCX and PDF, rejecting an invented fact without writing files, refusing a master CV with errors, and a missing font
+- **CLI:** full ingest → list, ingest → digest → digest-again and fetch → fetch-again runs against a temporary database, plus a missing rules file, missing credentials and a wrong password; `digest --email` recipient choice, nothing sent when there is nothing new, and a failed send keeping offers for the next digest; `cv check` on the template, on a file with errors, on invalid YAML and on a missing file; `track` from adding an offer to an interview, an offer found elsewhere, wrong argument combinations and an empty list; `cv render` writing DOCX and PDF, rejecting an invented fact without writing files, refusing a master CV with errors, and a missing font; `cv tailor` writing JSON, DOCX and PDF, and an AI failure writing nothing
 
-Tests never touch live websites, a real inbox or real credentials: everything runs on saved files and a temporary database.
+Tests never touch live websites, a real inbox, real credentials or Claude: everything runs on saved files and a temporary database.
 
 GitHub Actions runs the suite on Python 3.12 and 3.15 for every pull request and every push to `main` (see `.github/workflows/tests.yml`).
 
@@ -168,9 +172,32 @@ Check it as often as you like while writing:
 
 **Errors** (the command fails) are things the CV tailor could not work with: invalid YAML, a missing name or required field, missing, badly formed or duplicate ids, `evidence` pointing to an id that does not exist, dates not in `YYYY-MM` form (or a start after the end), unknown skill or language levels, and a `consent_clause` that is not a single text. **Warnings** (the command still passes) point at text left over from the template, such as `First Last` or `...`.
 
+### Tailoring a CV to a job ad
+
+Save the job ad as a text file, then:
+
+```bash
+.venv/Scripts/scout cv tailor acme.txt          # writes acme-cv.json and acme-cv.docx
+.venv/Scripts/scout cv tailor acme.txt --pdf    # also acme-cv.pdf
+```
+
+1. Claude reads the ad and lists its must-haves, nice-to-haves and keywords.
+2. Claude writes the CV in English from the master CV's facts, citing a fact id on every bullet. Only the fact sections are sent; name, email and phone stay on your machine and are added to the file locally.
+3. The CV is fact-checked. If a bullet cites a missing or unknown fact, the reply goes back to Claude with the problems, up to 3 attempts in total.
+4. `acme-cv.json` is saved (edit it and run `scout cv render acme-cv.json` to re-render), the DOCX/PDF is written, and the gaps are printed.
+
+Claude is called through Claude Code's non-interactive mode (`claude -p`), which uses your Claude subscription's usage limits, not API billing. Install it once and log in:
+
+```bash
+npm install -g @anthropic-ai/claude-code
+claude
+```
+
+All AI calls go through one function, `llm.ask()`, so switching to the Anthropic API later changes only that file. Tests replace it with prepared replies and never call Claude.
+
 ### Rendering a tailored CV
 
-The CV tailor's AI step (not built yet) will write a tailored CV as JSON, in English: a summary, sections whose bullets each cite a fact id from the master CV, and the gaps (requirements with no matching fact). [`tests/fixtures/tailored_example.json`](tests/fixtures/tailored_example.json) shows the format.
+`cv tailor` does this for you; run it yourself after editing a tailored CV. The format is JSON, in English: a summary, sections whose bullets each cite a fact id from the master CV, and the gaps (requirements with no matching fact). [`tests/fixtures/tailored_example.json`](tests/fixtures/tailored_example.json) shows it.
 
 ```bash
 .venv/Scripts/scout cv render acme.json          # writes acme.docx
