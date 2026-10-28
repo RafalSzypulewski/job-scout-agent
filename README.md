@@ -45,7 +45,7 @@ Each offer appears in exactly one digest. Running `digest` again with nothing ne
 
 ### How offers are scored
 
-[`scoring.toml`](scoring.toml) lists keywords with points, in two sections: `title` and `location`. An offer's score is the sum of points for every keyword found, matched as a whole word and ignoring letter case; each keyword counts once. Negative points (e.g. `senior = -5`) push unwanted offers down. Edit the file to change the ranking; use `--rules` to point at another file.
+[`scoring.toml`](scoring.toml) lists keywords with points, in two sections: `title` and `location`. An offer's score is the sum of points for every keyword found, matched as a whole word and ignoring letter case; each keyword counts once. Negative points (e.g. `principal = -5`) push unwanted offers down. Edit the file to change the ranking; use `--rules` to point at another file.
 
 ### How duplicates are detected
 
