@@ -183,3 +183,38 @@ def test_digest_without_email_flag_sends_nothing(fake_smtp, tmp_path):
     runner.invoke(app, ["ingest", str(NFJ_ALERT), "--db", db])
     runner.invoke(app, ["digest", "--db", db, "--rules", RULES, "--out-dir", str(tmp_path)])
     assert fake_smtp.sent == []
+
+
+EXAMPLE_CV = str(Path(__file__).parent.parent / "master_cv.example.yaml")
+
+
+def test_cv_check_template_passes_with_warnings():
+    result = runner.invoke(app, ["cv", "check", EXAMPLE_CV])
+    assert result.exit_code == 0, result.output
+    assert "WARNING  person: name still has placeholder text" in result.output
+    assert "0 errors," in result.output
+
+
+def test_cv_check_reports_errors_and_fails(tmp_path):
+    path = tmp_path / "cv.yaml"
+    path.write_text(
+        "person:\n  name: Anna\nabout:\n  - id: a-1\n    text: x\n  - id: a-1\n    text: y\n",
+        encoding="utf-8",
+    )
+    result = runner.invoke(app, ["cv", "check", str(path)])
+    assert result.exit_code == 1
+    assert "ERROR    about #2: id 'a-1' is already used by about #1" in result.output
+    assert "1 errors, 0 warnings, 1 ids" in result.output
+
+
+def test_cv_check_invalid_yaml_fails(tmp_path):
+    path = tmp_path / "cv.yaml"
+    path.write_text("person: [unclosed\n", encoding="utf-8")
+    result = runner.invoke(app, ["cv", "check", str(path)])
+    assert result.exit_code == 1
+    assert "not valid YAML" in result.output
+
+
+def test_cv_check_missing_file_fails(tmp_path):
+    result = runner.invoke(app, ["cv", "check", str(tmp_path / "nope.yaml")])
+    assert result.exit_code != 0
