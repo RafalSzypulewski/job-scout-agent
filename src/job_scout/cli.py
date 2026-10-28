@@ -1,5 +1,6 @@
 import imaplib
 import os
+import smtplib
 from datetime import date, datetime, timedelta
 from email import message_from_binary_file, policy
 from pathlib import Path
@@ -7,7 +8,7 @@ from pathlib import Path
 import typer
 from dotenv import load_dotenv
 
-from job_scout import inbox, storage
+from job_scout import inbox, mailer, storage
 from job_scout.digest import render_digest
 from job_scout.scoring import load_rules
 from job_scout.sources import nofluffjobs
@@ -17,6 +18,19 @@ app = typer.Typer(help="Collect and review job offers.")
 DEFAULT_DB = Path("data/offers.db")
 DEFAULT_RULES = Path("scoring.toml")
 DEFAULT_OUT_DIR = Path("data")
+
+LOGIN_FAILED = "Login failed: check the email address and the app password."
+
+
+def _credentials() -> tuple[str, str]:
+    """Gmail address and app password from .env or the environment."""
+    load_dotenv()
+    user = os.environ.get("JOB_ALERTS_EMAIL")
+    password = os.environ.get("JOB_ALERTS_APP_PASSWORD")
+    if not user or not password:
+        typer.echo("Set JOB_ALERTS_EMAIL and JOB_ALERTS_APP_PASSWORD in .env (see .env.example).", err=True)
+        raise typer.Exit(1)
+    return user, password
 
 
 @app.command()
@@ -40,19 +54,13 @@ def ingest(
 @app.command()
 def fetch(db: Path = DEFAULT_DB, days: int = 7) -> None:
     """Read alert emails from the last DAYS days in the inbox and store new offers."""
-    load_dotenv()
-    user = os.environ.get("JOB_ALERTS_EMAIL")
-    password = os.environ.get("JOB_ALERTS_APP_PASSWORD")
-    if not user or not password:
-        typer.echo("Set JOB_ALERTS_EMAIL and JOB_ALERTS_APP_PASSWORD in .env (see .env.example).", err=True)
-        raise typer.Exit(1)
-
+    user, password = _credentials()
     since = date.today() - timedelta(days=days)
     with imaplib.IMAP4_SSL(inbox.GMAIL_IMAP_HOST) as imap:
         try:
             imap.login(user, password)
         except imaplib.IMAP4.error:
-            typer.echo("Login failed: check the email address and the app password.", err=True)
+            typer.echo(LOGIN_FAILED, err=True)
             raise typer.Exit(1)
         messages = inbox.fetch_alerts(imap, nofluffjobs.SENDER_DOMAIN, since)
 
@@ -74,8 +82,11 @@ def digest(
     db: Path = DEFAULT_DB,
     rules: Path = typer.Option(DEFAULT_RULES, exists=True, dir_okay=False),
     out_dir: Path = DEFAULT_OUT_DIR,
+    email: bool = typer.Option(False, "--email", help="Also send the digest by email."),
 ) -> None:
     """Score offers saved since the last digest and write them to a Markdown file."""
+    if email:
+        user, password = _credentials()
     conn = storage.connect(db)
     offers, newest_id = storage.undigested_offers(conn)
     if not offers:
@@ -83,6 +94,18 @@ def digest(
         return
     now = datetime.now()
     text = render_digest(offers, load_rules(rules), now.date())
+
+    # Send before marking offers as digested, so a failed send loses nothing.
+    if email:
+        to = os.environ.get("DIGEST_TO") or user
+        subject = f"Job digest — {now.date().isoformat()} ({len(offers)} new)"
+        try:
+            mailer.send(mailer.build_message(text, user, to, subject), user, password)
+        except smtplib.SMTPAuthenticationError:
+            typer.echo(LOGIN_FAILED, err=True)
+            raise typer.Exit(1)
+        typer.echo(f"Sent to {to}")
+
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"digest-{now:%Y-%m-%d-%H%M%S}.md"
     path.write_text(text, encoding="utf-8")

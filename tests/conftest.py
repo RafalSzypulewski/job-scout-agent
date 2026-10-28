@@ -1,4 +1,5 @@
 import imaplib
+import smtplib
 from email import message_from_binary_file, policy
 from pathlib import Path
 
@@ -50,3 +51,29 @@ class FakeIMAP:
         self.fetches.append(parts)
         raw = self.emails[int(num) - 1]
         return "OK", [(num + b" (BODY[] {%d}" % len(raw), raw), b")"]
+
+
+class FakeSMTP:
+    """Stands in for smtplib.SMTP_SSL; records sent messages instead of sending."""
+
+    PASSWORD = FakeIMAP.PASSWORD
+
+    def __init__(self):
+        self.sent = []
+
+    def __call__(self, host, port):
+        self.address = (host, port)
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def login(self, user, password):
+        if password != self.PASSWORD:
+            raise smtplib.SMTPAuthenticationError(535, b"Username and Password not accepted")
+
+    def send_message(self, msg):
+        self.sent.append(msg)

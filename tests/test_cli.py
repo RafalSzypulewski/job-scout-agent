@@ -1,3 +1,4 @@
+import smtplib
 from pathlib import Path
 
 import pytest
@@ -6,7 +7,7 @@ from typer.testing import CliRunner
 from job_scout import cli
 from job_scout.cli import app
 
-from conftest import NFJ_ALERT, FakeIMAP
+from conftest import NFJ_ALERT, FakeIMAP, FakeSMTP
 
 runner = CliRunner()
 
@@ -109,3 +110,76 @@ def test_fetch_with_wrong_password_fails(fake_inbox, monkeypatch, tmp_path):
     result = runner.invoke(app, ["fetch", "--db", str(tmp_path / "o.db")])
     assert result.exit_code == 1
     assert "Login failed" in result.output
+
+
+@pytest.fixture
+def fake_smtp(monkeypatch):
+    """Replace Gmail's mail server with a FakeSMTP; ignore any real .env."""
+    smtp = FakeSMTP()
+    monkeypatch.setattr(smtplib, "SMTP_SSL", smtp)
+    monkeypatch.setattr(cli, "load_dotenv", lambda: None)
+    monkeypatch.setenv("JOB_ALERTS_EMAIL", "alerts@example.com")
+    monkeypatch.setenv("JOB_ALERTS_APP_PASSWORD", FakeSMTP.PASSWORD)
+    monkeypatch.delenv("DIGEST_TO", raising=False)
+    return smtp
+
+
+def digest_email(tmp_path, db):
+    return runner.invoke(app, ["digest", "--email", "--db", db, "--rules", RULES, "--out-dir", str(tmp_path)])
+
+
+def test_digest_email_is_sent_to_alerts_address_by_default(fake_smtp, tmp_path):
+    db = str(tmp_path / "offers.db")
+    runner.invoke(app, ["ingest", str(NFJ_ALERT), "--db", db])
+
+    result = digest_email(tmp_path, db)
+    assert result.exit_code == 0, result.output
+    assert "Sent to alerts@example.com" in result.output
+    [msg] = fake_smtp.sent
+    assert msg["To"] == "alerts@example.com"
+    assert msg["Subject"].endswith("(3 new)")
+    assert "Junior QA Engineer" in msg.get_body(preferencelist=("plain",)).get_content()
+
+
+def test_digest_email_goes_to_digest_to(fake_smtp, monkeypatch, tmp_path):
+    monkeypatch.setenv("DIGEST_TO", "me@example.com")
+    db = str(tmp_path / "offers.db")
+    runner.invoke(app, ["ingest", str(NFJ_ALERT), "--db", db])
+    digest_email(tmp_path, db)
+    assert fake_smtp.sent[0]["To"] == "me@example.com"
+
+
+def test_no_email_when_nothing_new(fake_smtp, tmp_path):
+    result = digest_email(tmp_path, str(tmp_path / "offers.db"))
+    assert "No new offers since the last digest." in result.output
+    assert fake_smtp.sent == []
+
+
+def test_failed_send_keeps_offers_for_next_digest(fake_smtp, monkeypatch, tmp_path):
+    db = str(tmp_path / "offers.db")
+    runner.invoke(app, ["ingest", str(NFJ_ALERT), "--db", db])
+
+    monkeypatch.setenv("JOB_ALERTS_APP_PASSWORD", "wrong")
+    failed = digest_email(tmp_path, db)
+    assert failed.exit_code == 1
+    assert "Login failed" in failed.output
+    assert list(tmp_path.glob("digest-*.md")) == []
+
+    monkeypatch.setenv("JOB_ALERTS_APP_PASSWORD", FakeSMTP.PASSWORD)
+    retry = digest_email(tmp_path, db)
+    assert retry.exit_code == 0, retry.output
+    assert fake_smtp.sent[0]["Subject"].endswith("(3 new)")
+
+
+def test_digest_email_without_credentials_fails(fake_smtp, monkeypatch, tmp_path):
+    monkeypatch.delenv("JOB_ALERTS_EMAIL")
+    result = digest_email(tmp_path, str(tmp_path / "offers.db"))
+    assert result.exit_code == 1
+    assert "Set JOB_ALERTS_EMAIL" in result.output
+
+
+def test_digest_without_email_flag_sends_nothing(fake_smtp, tmp_path):
+    db = str(tmp_path / "offers.db")
+    runner.invoke(app, ["ingest", str(NFJ_ALERT), "--db", db])
+    runner.invoke(app, ["digest", "--db", db, "--rules", RULES, "--out-dir", str(tmp_path)])
+    assert fake_smtp.sent == []
