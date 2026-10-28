@@ -1,0 +1,25 @@
+# Points for each keyword found in an offer, matched as whole words,
+# ignoring letter case. Each keyword counts once. Negative points push
+# unwanted offers down the digest. Edit freely.
+
+[title]
+qa = 3
+tester = 3
+"test automation" = 3
+"quality assurance" = 3
+junior = -5
+"staż" = -5
+intern = -5
+playwright = 2
+selenium = 1
+python = 0
+senior = 2
+lead = 1
+principal = -5
+
+[location]
+"gdańsk" = 2
+gdynia = 2
+sopot = 2
+zdalnie = 2
+remote = 2

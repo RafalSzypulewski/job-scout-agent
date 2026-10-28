@@ -9,9 +9,11 @@ Early work. What exists today:
 
 - Reading saved **No Fluff Jobs** alert emails (`.eml`) and pulling out the offers
 - Storing offers in **SQLite** and skipping duplicates
+- **Scoring** offers with keyword rules from `scoring.toml`
+- A **Markdown digest** of offers saved since the last digest, best match first
 - A `scout` command-line tool, run by hand
 
-Planned next: scoring offers against my profile, a daily Markdown digest (later also sent by email), more job boards, reading alerts straight from the inbox, the CV tailor, and running everything on GitHub Actions.
+Planned next: sending the digest by email, more job boards, reading alerts straight from the inbox, the CV tailor, and running the daily scout on GitHub Actions.
 
 ## Setup
 
@@ -32,9 +34,18 @@ On macOS or Linux, use `.venv/bin/` instead of `.venv/Scripts/`.
 
 # Show stored offers, newest first
 .venv/Scripts/scout list
+
+# Score offers saved since the last digest and write data/digest-<date-time>.md
+.venv/Scripts/scout digest
 ```
 
 Offers are stored in `data/offers.db`; use `--db` to point at another file. Emails from senders other than No Fluff Jobs are skipped for now.
+
+Each offer appears in exactly one digest. Running `digest` again with nothing new prints "No new offers since the last digest." and writes no file.
+
+### How offers are scored
+
+[`scoring.toml`](scoring.toml) lists keywords with points, in two sections: `title` and `location`. An offer's score is the sum of points for every keyword found, matched as a whole word and ignoring letter case; each keyword counts once. Negative points (e.g. `principal = -5`) push unwanted offers down. Edit the file to change the ranking; use `--rules` to point at another file.
 
 ### How duplicates are detected
 
@@ -51,9 +62,12 @@ src/job_scout/
   models.py              Offer record
   dedup.py               link normalisation and duplicate key
   storage.py             SQLite storage
+  scoring.py             keyword scoring
+  digest.py              Markdown digest
   sources/nofluffjobs.py parser for No Fluff Jobs alert emails
 tests/
-  fixtures/              saved emails used by the tests
+  fixtures/              saved emails and the expected digest used by the tests
+scoring.toml             keyword points used for scoring
 ```
 
 ## Testing
@@ -66,8 +80,10 @@ What is tested:
 
 - **Parser:** offer fields, missing salary, links that are not job ads, emails with no HTML part, unknown senders
 - **Duplicate detection:** link variants, case and spacing, different cities, missing location
-- **Storage:** repeated runs, duplicates inside one batch, the same job from another board, data kept after reopening the database
-- **CLI:** a full ingest → ingest again → list run against a temporary database
+- **Storage:** repeated runs, duplicates inside one batch, the same job from another board, data kept after reopening the database, which offers have already been in a digest
+- **Scoring:** letter case, multi-word and Polish keywords, negative points, whole-word matching ("lead" does not match "Leading"), each keyword counted once, and that `scoring.toml` loads
+- **Digest:** the generated Markdown is compared with a saved expected file (`tests/fixtures/digest_expected.md`), plus singular wording and stable order for equal scores
+- **CLI:** full ingest → list and ingest → digest → digest-again runs against a temporary database, and a missing rules file
 
 Tests never touch live websites or a real inbox: everything runs on saved files and a temporary database.
 

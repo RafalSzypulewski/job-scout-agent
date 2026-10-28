@@ -15,14 +15,19 @@ CREATE TABLE IF NOT EXISTS offers (
     location TEXT,
     salary TEXT,
     first_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-)
+);
+CREATE TABLE IF NOT EXISTS digests (
+    id INTEGER PRIMARY KEY,
+    last_offer_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 
 def connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
-    conn.execute(SCHEMA)
+    conn.executescript(SCHEMA)
     return conn
 
 
@@ -49,3 +54,20 @@ def list_offers(conn: sqlite3.Connection) -> list[Offer]:
         " FROM offers ORDER BY first_seen DESC, id DESC"
     )
     return [Offer(*row) for row in rows]
+
+
+def undigested_offers(conn: sqlite3.Connection) -> tuple[list[Offer], int]:
+    """Offers saved since the last digest, oldest first, and the newest offer id."""
+    last = conn.execute("SELECT COALESCE(MAX(last_offer_id), 0) FROM digests").fetchone()[0]
+    rows = conn.execute(
+        "SELECT id, source, url, title, company, location, salary"
+        " FROM offers WHERE id > ? ORDER BY id",
+        (last,),
+    ).fetchall()
+    newest = rows[-1][0] if rows else last
+    return [Offer(*row[1:]) for row in rows], newest
+
+
+def mark_digested(conn: sqlite3.Connection, last_offer_id: int) -> None:
+    with conn:
+        conn.execute("INSERT INTO digests (last_offer_id) VALUES (?)", (last_offer_id,))
