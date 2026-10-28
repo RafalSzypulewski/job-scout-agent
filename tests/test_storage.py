@@ -1,0 +1,52 @@
+import pytest
+
+from job_scout import storage
+from job_scout.models import Offer
+
+ACME = Offer("nofluffjobs", "https://nofluffjobs.com/pl/job/qa-acme", "QA", "Acme", "Gdańsk")
+
+
+@pytest.fixture
+def conn(tmp_path):
+    return storage.connect(tmp_path / "offers.db")
+
+
+def test_new_offer_is_saved(conn):
+    assert storage.save_offers(conn, [ACME]) == 1
+    assert storage.list_offers(conn) == [
+        Offer("nofluffjobs", "https://nofluffjobs.com/pl/job/qa-acme", "QA", "Acme", "Gdańsk")
+    ]
+
+
+def test_same_offer_twice_is_saved_once(conn):
+    storage.save_offers(conn, [ACME])
+    assert storage.save_offers(conn, [ACME]) == 0
+    assert len(storage.list_offers(conn)) == 1
+
+
+def test_same_url_with_tracking_params_is_duplicate(conn):
+    storage.save_offers(conn, [ACME])
+    tracked = Offer("nofluffjobs", ACME.url + "?utm_source=alert", "QA", "Acme", "Gdańsk")
+    assert storage.save_offers(conn, [tracked]) == 0
+
+
+def test_same_job_on_another_board_is_duplicate(conn):
+    storage.save_offers(conn, [ACME])
+    elsewhere = Offer("justjoin", "https://justjoin.it/offers/acme-qa", "qa", "ACME", "gdańsk")
+    assert storage.save_offers(conn, [elsewhere]) == 0
+
+
+def test_same_job_in_another_city_is_new(conn):
+    storage.save_offers(conn, [ACME])
+    gdynia = Offer("nofluffjobs", "https://nofluffjobs.com/pl/job/qa-acme-gdynia", "QA", "Acme", "Gdynia")
+    assert storage.save_offers(conn, [gdynia]) == 1
+
+
+def test_duplicates_within_one_batch(conn):
+    assert storage.save_offers(conn, [ACME, ACME]) == 1
+
+
+def test_data_survives_reconnect(tmp_path):
+    db = tmp_path / "offers.db"
+    storage.save_offers(storage.connect(db), [ACME])
+    assert len(storage.list_offers(storage.connect(db))) == 1

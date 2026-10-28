@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+
+# Secrets and personal data
+.env
+master_cv.yaml
+
+# Local database and generated output
+data/
