@@ -1,0 +1,161 @@
+# MASTER CV TEMPLATE
+#
+# Copy this file to master_cv.yaml and fill it in. master_cv.yaml is
+# gitignored: your real data never goes to GitHub. Keep this example file
+# free of personal data.
+#
+# This is not the CV an employer sees. It is the full list of everything
+# true about you, from which the CV tailor picks the facts that fit one
+# job ad. Longer is better: 3-4 pages is fine.
+#
+# Rules
+# - Only true facts. The tailor may pick, reorder and rephrase them, but
+#   never add anything that is not written here.
+# - One fact = one achievement or responsibility, in one sentence.
+#   Concrete beats vague: tools, numbers, results.
+#     vague:    "Responsible for testing."
+#     concrete: "Designed 120 manual test cases for the checkout flow of an
+#                e-commerce web app, finding 35 bugs before release."
+# - Every fact has an id, unique in the whole file. Ids never change once
+#   used: tailored CVs refer to them. Use lowercase, digits and dashes.
+# - skills: on a fact are the tools and topics it proves (optional, but it
+#   helps match facts to job requirements).
+# - Write in English or Polish, whichever is easier: the tailor writes the
+#   CV in the job ad's language.
+# - Delete example entries you do not need, and add as many as you have.
+#   Lines starting with # are comments and are ignored.
+#
+# Dates: YYYY-MM (e.g. 2024-03). For a current role, use end: present.
+
+person:
+  name: "First Last"
+  headline: "QA Engineer"            # one line under your name
+  location: "Gdańsk, Poland"
+  email: "you@example.com"
+  phone: "+48 000 000 000"
+  links:
+    - label: GitHub
+      url: "https://github.com/your-login"
+    - label: LinkedIn
+      url: "https://www.linkedin.com/in/your-login"
+
+# What you are looking for: helps the tailor write the CV summary.
+# Not printed as is.
+target:
+  roles: ["QA Engineer", "Test Automation Engineer"]
+  seniority: mid                     # junior | mid | senior
+  work_mode: [remote, hybrid]        # remote | hybrid | office
+  locations: ["Gdańsk", "Gdynia", "Sopot"]
+
+# Facts about you as a whole that can feed the summary: years of
+# experience, domains, strengths with proof.
+about:
+  - id: about-1
+    text: "X years of experience testing web applications in <domain>."
+  - id: about-2
+    text: "Strength with proof, e.g. 'Introduced test automation in a team that had none, ...'"
+
+experience:
+  - id: job-1
+    title: "QA Engineer"
+    company: "Company Name"
+    location: "Gdańsk / remote"
+    start: 2023-01
+    end: present
+    facts:
+      - id: job-1-1
+        text: "What you did, with what tools, and what came out of it."
+        skills: [manual testing, test cases, Jira]
+      - id: job-1-2
+        text: "Another achievement, ideally with a number."
+        skills: [Playwright, TypeScript, CI]
+
+  - id: job-2
+    title: "Previous role (also non-IT: it shows transferable skills)"
+    company: "Company Name"
+    location: "City"
+    start: 2020-06
+    end: 2022-12
+    facts:
+      - id: job-2-1
+        text: "..."
+        skills: []
+
+projects:
+  - id: proj-job-scout
+    name: "job-scout-agent"
+    url: "https://github.com/your-login/job-scout-agent"
+    start: 2026-10
+    end: present
+    facts:
+      - id: proj-job-scout-1
+        text: "Built a Python agent that collects job offers from email alerts, removes duplicates, scores them and emails a daily digest."
+        skills: [Python, SQLite, IMAP, SMTP]
+      - id: proj-job-scout-2
+        text: "Wrote a pytest suite (unit, CLI and fake-server tests, golden-file check) running in GitHub Actions on two Python versions."
+        skills: [pytest, test design, GitHub Actions, CI]
+
+education:
+  - id: edu-1
+    school: "University / school name"
+    degree: "Degree, field of study"
+    start: 2016-10
+    end: 2020-06
+    facts:                            # optional: thesis, relevant subjects
+      - id: edu-1-1
+        text: "..."
+
+# Courses and certificates (ISTQB, online courses, bootcamps).
+courses:
+  - id: course-1
+    name: "ISTQB Certified Tester Foundation Level"
+    issuer: "ISTQB / SJSI"
+    date: 2024-05
+    url: ""                           # certificate link, if any
+
+# Be honest with levels: the tailor will not raise them.
+#   basic   - used it in tutorials or small exercises
+#   working - used it in real work or a real project, with some help
+#   strong  - used it a lot, can work alone and help others
+# evidence: ids of facts above that prove the skill (optional).
+skills:
+  - id: skill-manual-testing
+    name: "Manual testing"
+    level: strong
+    evidence: [job-1-1]
+  - id: skill-python
+    name: "Python"
+    level: working
+    evidence: [proj-job-scout-1]
+  - id: skill-playwright
+    name: "Playwright"
+    level: basic
+    evidence: []
+
+languages:
+  - id: lang-pl
+    language: Polish
+    level: native                     # native | C2 | C1 | B2 | B1 | A2 | A1
+  - id: lang-en
+    language: English
+    level: B2
+
+# Optional: only if it helps (team sport captain, volunteering, ...).
+interests:
+  - id: interest-1
+    text: "..."
+
+# Data-processing consent added at the bottom of CVs for Polish employers.
+# This is the commonly used wording; check it against what the ad asks for.
+consent_clause:
+  pl: >-
+    Wyrażam zgodę na przetwarzanie moich danych osobowych dla potrzeb
+    niezbędnych do realizacji procesu rekrutacji zgodnie z Rozporządzeniem
+    Parlamentu Europejskiego i Rady (UE) 2016/679 z dnia 27 kwietnia 2016 r.
+    w sprawie ochrony osób fizycznych w związku z przetwarzaniem danych
+    osobowych i w sprawie swobodnego przepływu takich danych oraz uchylenia
+    dyrektywy 95/46/WE (RODO).
+  en: >-
+    I hereby consent to the processing of my personal data for the purposes
+    of the recruitment process in accordance with Regulation (EU) 2016/679
+    of the European Parliament and of the Council of 27 April 2016 (GDPR).
