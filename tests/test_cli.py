@@ -1,3 +1,4 @@
+import json
 import smtplib
 from datetime import date
 from pathlib import Path
@@ -335,3 +336,46 @@ def test_cv_render_invalid_json(tmp_path):
     _, result = render(tmp_path, tailored="{not json")
     assert result.exit_code == 1
     assert "not valid JSON" in result.output
+
+
+@pytest.fixture
+def fake_ai(monkeypatch):
+    """Replace `claude -p` with prepared replies: requirements, then the tailored CV."""
+    replies = ['{"must_have": ["Playwright"], "nice_to_have": [], "keywords": ["QA"], "seniority": "mid"}',
+               TAILORED_EXAMPLE.read_text(encoding="utf-8")]
+    monkeypatch.setattr(cli.llm, "ask", lambda prompt: replies.pop(0))
+    return replies
+
+
+def tailor_cmd(tmp_path, *args):
+    ad = tmp_path / "acme.txt"
+    ad.write_text("Acme is hiring a QA Engineer with Playwright.", encoding="utf-8")
+    return ad, runner.invoke(app, ["cv", "tailor", str(ad), "--cv", EXAMPLE_CV, *args])
+
+
+def test_cv_tailor_writes_json_and_docx(fake_ai, tmp_path):
+    ad, result = tailor_cmd(tmp_path)
+    assert result.exit_code == 0, result.output
+    saved = tmp_path / "acme-cv.json"
+    assert json.loads(saved.read_text(encoding="utf-8")) == json.loads(TAILORED_EXAMPLE.read_text(encoding="utf-8"))
+    assert (tmp_path / "acme-cv.docx").exists()
+    assert "Gaps to prepare for the interview:" in result.output
+
+
+def test_cv_tailor_pdf(fake_ai, tmp_path):
+    if cli.cv_render.find_font() is None:
+        pytest.skip("no system font with Polish letters")
+    _, result = tailor_cmd(tmp_path, "--pdf")
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "acme-cv.pdf").exists()
+
+
+def test_cv_tailor_reports_ai_failure_and_writes_nothing(monkeypatch, tmp_path):
+    def broken(prompt):
+        raise cli.llm.LLMError("`claude -p` reported an error: Usage limit reached")
+
+    monkeypatch.setattr(cli.llm, "ask", broken)
+    _, result = tailor_cmd(tmp_path)
+    assert result.exit_code == 1
+    assert "Tailoring failed: `claude -p` reported an error: Usage limit reached" in result.output
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["acme.txt"]
