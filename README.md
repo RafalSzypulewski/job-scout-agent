@@ -92,6 +92,7 @@ src/job_scout/
   dedup.py               link normalisation and duplicate key
   inbox.py               reading alert emails over IMAP
   mailer.py              sending the digest by email
+  master_cv.py           loading and checking the master CV
   storage.py             SQLite storage
   scoring.py             keyword scoring
   digest.py              Markdown digest
@@ -117,7 +118,8 @@ What is tested:
 - **Digest:** the generated Markdown is compared with a saved expected file (`tests/fixtures/digest_expected.md`), plus singular wording and stable order for equal scores
 - **Inbox (IMAP):** search by sender and date, English month names regardless of system language, read-only access that leaves emails unread; a fake IMAP server stands in for Gmail
 - **Email digest:** headers, the plain-text and HTML versions (table, links, Polish letters); a fake SMTP server records messages instead of sending them
-- **CLI:** full ingest → list, ingest → digest → digest-again and fetch → fetch-again runs against a temporary database, plus a missing rules file, missing credentials and a wrong password; `digest --email` recipient choice, nothing sent when there is nothing new, and a failed send keeping offers for the next digest
+- **Master CV check:** a valid CV passes clean; the template gives only placeholder warnings; every error rule (ids, required fields, evidence links, date formats including full dates and bare years, levels, sections of the wrong shape) and invalid YAML, duplicate keys and a non-mapping file
+- **CLI:** full ingest → list, ingest → digest → digest-again and fetch → fetch-again runs against a temporary database, plus a missing rules file, missing credentials and a wrong password; `digest --email` recipient choice, nothing sent when there is nothing new, and a failed send keeping offers for the next digest; `cv check` on the template, on a file with errors, on invalid YAML and on a missing file
 
 Tests never touch live websites, a real inbox or real credentials: everything runs on saved files and a temporary database.
 
@@ -128,6 +130,15 @@ Known gap: `tests/fixtures/nofluffjobs_alert_STANDIN.eml` is a **made-up** email
 ## Master CV
 
 The CV tailor (coming next) builds each tailored CV from a master CV: one file listing every true fact about you, each with an id. Copy [`master_cv.example.yaml`](master_cv.example.yaml) to `master_cv.yaml` and fill it in; the comments at the top explain the rules.
+
+Check it as often as you like while writing:
+
+```bash
+.venv/Scripts/scout cv check                 # checks master_cv.yaml
+.venv/Scripts/scout cv check other_file.yaml
+```
+
+**Errors** (the command fails) are things the CV tailor could not work with: invalid YAML, a missing name or required field, missing, badly formed or duplicate ids, `evidence` pointing to an id that does not exist, dates not in `YYYY-MM` form (or a start after the end), and unknown skill or language levels. **Warnings** (the command still passes) point at text left over from the template, such as `First Last` or `...`.
 
 ## Privacy
 

@@ -8,14 +8,17 @@ from pathlib import Path
 import typer
 from dotenv import load_dotenv
 
-from job_scout import inbox, mailer, storage
+from job_scout import inbox, mailer, master_cv, storage
 from job_scout.digest import render_digest
 from job_scout.scoring import load_rules
 from job_scout.sources import nofluffjobs
 
 app = typer.Typer(help="Collect and review job offers.")
+cv_app = typer.Typer(help="Work with the master CV.")
+app.add_typer(cv_app, name="cv")
 
 DEFAULT_DB = Path("data/offers.db")
+DEFAULT_CV = Path("master_cv.yaml")
 DEFAULT_RULES = Path("scoring.toml")
 DEFAULT_OUT_DIR = Path("data")
 
@@ -112,3 +115,21 @@ def digest(
     storage.mark_digested(conn, newest_id)
     typer.echo(text)
     typer.echo(f"Saved to {path}")
+
+
+@cv_app.command("check")
+def cv_check(path: Path = typer.Argument(DEFAULT_CV, exists=True, dir_okay=False)) -> None:
+    """Check the master CV for mistakes and leftover template text."""
+    try:
+        cv = master_cv.load(path)
+    except master_cv.CVError as e:
+        typer.echo(f"{path}: {e}", err=True)
+        raise typer.Exit(1)
+    report = master_cv.check(cv)
+    for error in report.errors:
+        typer.echo(f"ERROR    {error}")
+    for warning in report.warnings:
+        typer.echo(f"WARNING  {warning}")
+    typer.echo(f"{len(report.errors)} errors, {len(report.warnings)} warnings, {len(report.ids)} ids")
+    if report.errors:
+        raise typer.Exit(1)
