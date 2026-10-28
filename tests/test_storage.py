@@ -46,6 +46,30 @@ def test_duplicates_within_one_batch(conn):
     assert storage.save_offers(conn, [ACME, ACME]) == 1
 
 
+GDYNIA = Offer("nofluffjobs", "https://nofluffjobs.com/pl/job/qa-gdynia", "QA", "Acme", "Gdynia")
+
+
+def test_all_offers_are_undigested_at_first(conn):
+    storage.save_offers(conn, [ACME, GDYNIA])
+    offers, newest = storage.undigested_offers(conn)
+    assert offers == [ACME, GDYNIA]
+    assert newest == 2
+
+
+def test_digested_offers_are_not_returned_again(conn):
+    storage.save_offers(conn, [ACME])
+    _, newest = storage.undigested_offers(conn)
+    storage.mark_digested(conn, newest)
+    assert storage.undigested_offers(conn) == ([], newest)
+
+
+def test_only_offers_after_last_digest_are_returned(conn):
+    storage.save_offers(conn, [ACME])
+    storage.mark_digested(conn, storage.undigested_offers(conn)[1])
+    storage.save_offers(conn, [GDYNIA])
+    assert storage.undigested_offers(conn)[0] == [GDYNIA]
+
+
 def test_data_survives_reconnect(tmp_path):
     db = tmp_path / "offers.db"
     storage.save_offers(storage.connect(db), [ACME])
