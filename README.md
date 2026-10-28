@@ -11,9 +11,9 @@ Early work. What exists today:
 - Storing offers in **SQLite** and skipping duplicates
 - **Scoring** offers with keyword rules from `scoring.toml`
 - A **Markdown digest** of offers saved since the last digest, best match first, optionally sent by email
-- A `scout` command-line tool, run by hand
+- A `scout` command-line tool, run by hand locally or on GitHub Actions
 
-Planned next: more job boards, the CV tailor, and running the daily scout on GitHub Actions.
+Planned next: more job boards and the CV tailor.
 
 ## Setup
 
@@ -55,6 +55,22 @@ Offers are stored in `data/offers.db`; use `--db` to point at another file. Emai
 Each offer appears in exactly one digest. Running `digest` again with nothing new prints "No new offers since the last digest." and writes no file.
 
 With `--email`, the digest goes out through Gmail as plain Markdown plus an HTML version with a clickable table. Nothing is sent when there are no new offers. If sending fails, no file is written and the offers stay waiting for the next digest.
+
+### Running on GitHub Actions
+
+[`daily-scout.yml`](.github/workflows/daily-scout.yml) runs `scout fetch` and `scout digest --email`. Start it from the **Actions** tab → **daily scout** → **Run workflow**.
+
+A twice-daily schedule (5:00 and 17:00 UTC: 6:00/18:00 Polish winter time, 7:00/19:00 summer time) is written in the file but **switched off**. To turn it on, uncomment the three `schedule` lines at the top of the workflow. GitHub may start scheduled runs some minutes late.
+
+It needs these repository secrets (**Settings → Secrets and variables → Actions → New repository secret**):
+
+| Secret | Value |
+|---|---|
+| `JOB_ALERTS_EMAIL` | the alerts Gmail address |
+| `JOB_ALERTS_APP_PASSWORD` | its Google app password |
+| `DIGEST_TO` | optional: where to send the digest |
+
+The offers database is kept in the Actions cache between runs, not in the repo. If that cache is ever lost (for example after 7 days without a run), the next digest repeats up to a week of offers once.
 
 ### How offers are scored
 
