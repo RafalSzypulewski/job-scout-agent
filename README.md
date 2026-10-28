@@ -12,9 +12,10 @@ Early work. What exists today:
 - **Scoring** offers with keyword rules from `scoring.toml`
 - A **Markdown digest** of offers saved since the last digest, best match first, optionally sent by email
 - An **application tracker**: offers you saved and applied to, with the date of every status change
+- **Rendering a tailored CV** to DOCX or PDF after a fact check against the master CV
 - A `scout` command-line tool, run by hand locally or on GitHub Actions
 
-Planned next: more job boards and the CV tailor.
+Planned next: the CV tailor's AI steps (reading requirements from a job ad and writing the tailored CV) and more job boards.
 
 ## Setup
 
@@ -114,6 +115,9 @@ src/job_scout/
   mailer.py              sending the digest by email
   master_cv.py           loading and checking the master CV
   tracker.py             application tracker
+  tailored_cv.py         tailored CV format and fact check
+  cv_layout.py           CV content shared by DOCX and PDF
+  cv_render.py           writing DOCX and PDF
   storage.py             SQLite storage
   scoring.py             keyword scoring
   digest.py              Markdown digest
@@ -140,8 +144,10 @@ What is tested:
 - **Inbox (IMAP):** search by sender and date, English month names regardless of system language, read-only access that leaves emails unread; a fake IMAP server stands in for Gmail
 - **Email digest:** headers, the plain-text and HTML versions (table, links, Polish letters); a fake SMTP server records messages instead of sending them
 - **Tracker:** adding from an offer or by hand, the same offer twice, unknown offers, applications and statuses, status history kept in order with dates and per application, and that tracking leaves the digest alone
+- **Fact check:** the example tailored CV passes; invented, missing, empty and non-text fact ids are rejected, as are a missing summary or title, malformed gaps, sections and bullets, and invalid JSON
+- **CV rendering:** the layout of the example compared block by block with the expected result; job headings repeated when facts are not adjacent; optional fields missing; the DOCX read back (order, heading and bullet styles, no tables); the PDF read back with Polish letters and a long CV running onto a second page
 - **Master CV check:** a valid CV passes clean; the template gives only placeholder warnings; every error rule (ids, required fields, evidence links, date formats including full dates and bare years, levels, sections of the wrong shape) and invalid YAML, duplicate keys and a non-mapping file
-- **CLI:** full ingest → list, ingest → digest → digest-again and fetch → fetch-again runs against a temporary database, plus a missing rules file, missing credentials and a wrong password; `digest --email` recipient choice, nothing sent when there is nothing new, and a failed send keeping offers for the next digest; `cv check` on the template, on a file with errors, on invalid YAML and on a missing file; `track` from adding an offer to an interview, an offer found elsewhere, wrong argument combinations and an empty list
+- **CLI:** full ingest → list, ingest → digest → digest-again and fetch → fetch-again runs against a temporary database, plus a missing rules file, missing credentials and a wrong password; `digest --email` recipient choice, nothing sent when there is nothing new, and a failed send keeping offers for the next digest; `cv check` on the template, on a file with errors, on invalid YAML and on a missing file; `track` from adding an offer to an interview, an offer found elsewhere, wrong argument combinations and an empty list; `cv render` writing DOCX and PDF, rejecting an invented fact without writing files, refusing a master CV with errors, and a missing font
 
 Tests never touch live websites, a real inbox or real credentials: everything runs on saved files and a temporary database.
 
@@ -151,7 +157,7 @@ Known gap: `tests/fixtures/nofluffjobs_alert_STANDIN.eml` is a **made-up** email
 
 ## Master CV
 
-The CV tailor (coming next) builds each tailored CV from a master CV: one file listing every true fact about you, each with an id. Copy [`master_cv.example.yaml`](master_cv.example.yaml) to `master_cv.yaml` and fill it in; the comments at the top explain the rules.
+The CV tailor builds each tailored CV from a master CV: one file listing every true fact about you, each with an id. Copy [`master_cv.example.yaml`](master_cv.example.yaml) to `master_cv.yaml` and fill it in; the comments at the top explain the rules.
 
 Check it as often as you like while writing:
 
@@ -160,7 +166,20 @@ Check it as often as you like while writing:
 .venv/Scripts/scout cv check other_file.yaml
 ```
 
-**Errors** (the command fails) are things the CV tailor could not work with: invalid YAML, a missing name or required field, missing, badly formed or duplicate ids, `evidence` pointing to an id that does not exist, dates not in `YYYY-MM` form (or a start after the end), and unknown skill or language levels. **Warnings** (the command still passes) point at text left over from the template, such as `First Last` or `...`.
+**Errors** (the command fails) are things the CV tailor could not work with: invalid YAML, a missing name or required field, missing, badly formed or duplicate ids, `evidence` pointing to an id that does not exist, dates not in `YYYY-MM` form (or a start after the end), unknown skill or language levels, and a `consent_clause` that is not a single text. **Warnings** (the command still passes) point at text left over from the template, such as `First Last` or `...`.
+
+### Rendering a tailored CV
+
+The CV tailor's AI step (not built yet) will write a tailored CV as JSON, in English: a summary, sections whose bullets each cite a fact id from the master CV, and the gaps (requirements with no matching fact). [`tests/fixtures/tailored_example.json`](tests/fixtures/tailored_example.json) shows the format.
+
+```bash
+.venv/Scripts/scout cv render acme.json          # writes acme.docx
+.venv/Scripts/scout cv render acme.json --pdf    # also acme.pdf
+```
+
+Before writing anything it **fact-checks** the tailored CV: every bullet must cite an id that exists in the master CV, and the master CV must pass `cv check`. A bullet with a missing or unknown `fact_id` is rejected and no file is written. Job titles, companies and dates come from the master CV, never from the tailored text. The gaps are printed so you can prepare for the interview.
+
+Both files are plain, ATS-friendly text (no tables, columns or images), with the consent clause from the master CV at the bottom. CVs are produced in English only. The PDF needs a font with Polish letters (for names such as Gdańsk): Arial on Windows and macOS or DejaVu on Linux is found automatically; otherwise pass one with `--font path/to/font.ttf`.
 
 ## Privacy
 

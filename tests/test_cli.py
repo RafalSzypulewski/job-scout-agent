@@ -276,3 +276,62 @@ def test_track_errors_are_reported(tmp_path):
 
 def test_track_list_when_empty(tmp_path):
     assert "Nothing tracked yet." in track(str(tmp_path / "offers.db"), "list").output
+
+
+TAILORED_EXAMPLE = Path(__file__).parent / "fixtures" / "tailored_example.json"
+
+
+def render(tmp_path, *args, tailored=None):
+    """Run `cv render` on a copy of the tailored example in tmp_path."""
+    path = tmp_path / "acme.json"
+    path.write_text(tailored or TAILORED_EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
+    return path, runner.invoke(app, ["cv", "render", str(path), "--cv", EXAMPLE_CV, *args])
+
+
+def test_cv_render_writes_docx_and_lists_gaps(tmp_path):
+    path, result = render(tmp_path)
+    assert result.exit_code == 0, result.output
+    assert path.with_suffix(".docx").exists()
+    assert not path.with_suffix(".pdf").exists()
+    assert "Gaps to prepare for the interview:\n- Kubernetes\n- Performance testing with k6" in result.output
+
+
+def test_cv_render_pdf(tmp_path):
+    if cli.cv_render.find_font() is None:
+        pytest.skip("no system font with Polish letters")
+    path, result = render(tmp_path, "--pdf")
+    assert result.exit_code == 0, result.output
+    assert path.with_suffix(".pdf").read_bytes().startswith(b"%PDF")
+
+
+def test_cv_render_rejects_invented_fact_and_writes_nothing(tmp_path):
+    invented = TAILORED_EXAMPLE.read_text(encoding="utf-8").replace('"fact_id": "job-1-2"', '"fact_id": "job-1-9"')
+    path, result = render(tmp_path, "--pdf", tailored=invented)
+    assert result.exit_code == 1
+    assert "REJECTED section #1 bullet #2: fact_id 'job-1-9' is not in the master CV" in result.output
+    assert not path.with_suffix(".docx").exists()
+    assert not path.with_suffix(".pdf").exists()
+
+
+def test_cv_render_refuses_master_cv_with_errors(tmp_path):
+    cv = tmp_path / "cv.yaml"
+    cv.write_text("person:\n  email: a@b.pl\n", encoding="utf-8")
+    path = tmp_path / "acme.json"
+    path.write_text(TAILORED_EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
+    result = runner.invoke(app, ["cv", "render", str(path), "--cv", str(cv)])
+    assert result.exit_code == 1
+    assert "has errors; fix them first" in result.output
+
+
+def test_cv_render_pdf_without_any_font(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli.cv_render, "find_font", lambda: None)
+    path, result = render(tmp_path, "--pdf")
+    assert result.exit_code == 1
+    assert "No font with Polish letters found" in result.output
+    assert not path.with_suffix(".docx").exists()
+
+
+def test_cv_render_invalid_json(tmp_path):
+    _, result = render(tmp_path, tailored="{not json")
+    assert result.exit_code == 1
+    assert "not valid JSON" in result.output

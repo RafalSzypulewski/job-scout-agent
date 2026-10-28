@@ -179,3 +179,11 @@ def test_warning_locations_match_error_style():
         "experience #1 fact #1: text still has placeholder text from the template",
         "interests: still has placeholder text from the template",
     ]
+
+
+def test_consent_clause_must_be_one_text():
+    old_format = {"pl": "Wyrażam zgodę ...", "en": "I hereby consent ..."}
+    assert "consent_clause: should be a single English text (CVs are English only)" in check(
+        cv(consent_clause=old_format)
+    ).errors
+    assert check(cv(consent_clause="I hereby consent ...")).errors == []

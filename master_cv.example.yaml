@@ -20,8 +20,7 @@
 #   used: tailored CVs refer to them. Use lowercase, digits and dashes.
 # - skills: on a fact are the tools and topics it proves (optional, but it
 #   helps match facts to job requirements).
-# - Write in English or Polish, whichever is easier: the tailor writes the
-#   CV in the job ad's language.
+# - Write in English: tailored CVs are produced in English only.
 # - Delete example entries you do not need, and add as many as you have.
 #   Lines starting with # are comments and are ignored.
 #
@@ -145,17 +144,10 @@ interests:
   - id: interest-1
     text: "..."
 
-# Data-processing consent added at the bottom of CVs for Polish employers.
+# Data-processing consent added at the bottom of every CV (GDPR / RODO).
 # This is the commonly used wording; check it against what the ad asks for.
-consent_clause:
-  pl: >-
-    Wyrażam zgodę na przetwarzanie moich danych osobowych dla potrzeb
-    niezbędnych do realizacji procesu rekrutacji zgodnie z Rozporządzeniem
-    Parlamentu Europejskiego i Rady (UE) 2016/679 z dnia 27 kwietnia 2016 r.
-    w sprawie ochrony osób fizycznych w związku z przetwarzaniem danych
-    osobowych i w sprawie swobodnego przepływu takich danych oraz uchylenia
-    dyrektywy 95/46/WE (RODO).
-  en: >-
-    I hereby consent to the processing of my personal data for the purposes
-    of the recruitment process in accordance with Regulation (EU) 2016/679
-    of the European Parliament and of the Council of 27 April 2016 (GDPR).
+# Delete it to leave the clause out.
+consent_clause: >-
+  I hereby consent to the processing of my personal data for the purposes
+  of the recruitment process in accordance with Regulation (EU) 2016/679
+  of the European Parliament and of the Council of 27 April 2016 (GDPR).

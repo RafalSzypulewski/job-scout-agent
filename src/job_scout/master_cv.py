@@ -94,6 +94,9 @@ def check(cv: dict) -> Report:
 
     _check_evidence(cv.get("skills"), report)
 
+    if "consent_clause" in cv and not isinstance(cv["consent_clause"], str):
+        report.errors.append("consent_clause: should be a single English text (CVs are English only)")
+
     for where, name, text in _texts(cv):
         if text.strip() == "..." or any(p in text for p in PLACEHOLDERS):
             field_name = f"{name} " if name else ""
