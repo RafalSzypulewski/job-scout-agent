@@ -1,10 +1,12 @@
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
+from job_scout import cli
 from job_scout.cli import app
 
-from conftest import NFJ_ALERT
+from conftest import NFJ_ALERT, FakeIMAP
 
 runner = CliRunner()
 
@@ -70,3 +72,40 @@ def test_digest_ranks_by_given_rules(tmp_path):
 def test_digest_with_missing_rules_file_fails(tmp_path):
     result = runner.invoke(app, ["digest", "--db", str(tmp_path / "o.db"), "--rules", str(tmp_path / "nope.toml")])
     assert result.exit_code != 0
+
+
+@pytest.fixture
+def fake_inbox(monkeypatch):
+    """Replace Gmail with a FakeIMAP holding one alert; ignore any real .env."""
+    imap = FakeIMAP([NFJ_ALERT.read_bytes()])
+    monkeypatch.setattr(cli.imaplib, "IMAP4_SSL", lambda host: imap)
+    monkeypatch.setattr(cli, "load_dotenv", lambda: None)
+    monkeypatch.setenv("JOB_ALERTS_EMAIL", "alerts@example.com")
+    monkeypatch.setenv("JOB_ALERTS_APP_PASSWORD", FakeIMAP.PASSWORD)
+    return imap
+
+
+def test_fetch_stores_offers_then_skips_them(fake_inbox, tmp_path):
+    db = str(tmp_path / "offers.db")
+
+    first = runner.invoke(app, ["fetch", "--db", db])
+    assert first.exit_code == 0, first.output
+    assert "1 alert emails, 4 offers found, 3 new" in first.output
+
+    second = runner.invoke(app, ["fetch", "--db", db])
+    assert "1 alert emails, 4 offers found, 0 new" in second.output
+
+
+def test_fetch_without_credentials_fails(fake_inbox, monkeypatch, tmp_path):
+    monkeypatch.delenv("JOB_ALERTS_APP_PASSWORD")
+    result = runner.invoke(app, ["fetch", "--db", str(tmp_path / "o.db")])
+    assert result.exit_code == 1
+    assert "Set JOB_ALERTS_EMAIL and JOB_ALERTS_APP_PASSWORD" in result.output
+    assert fake_inbox.searches == []
+
+
+def test_fetch_with_wrong_password_fails(fake_inbox, monkeypatch, tmp_path):
+    monkeypatch.setenv("JOB_ALERTS_APP_PASSWORD", "wrong")
+    result = runner.invoke(app, ["fetch", "--db", str(tmp_path / "o.db")])
+    assert result.exit_code == 1
+    assert "Login failed" in result.output

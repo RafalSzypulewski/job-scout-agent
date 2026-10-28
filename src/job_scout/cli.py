@@ -1,10 +1,13 @@
-from datetime import datetime
+import imaplib
+import os
+from datetime import date, datetime, timedelta
 from email import message_from_binary_file, policy
 from pathlib import Path
 
 import typer
+from dotenv import load_dotenv
 
-from job_scout import storage
+from job_scout import inbox, storage
 from job_scout.digest import render_digest
 from job_scout.scoring import load_rules
 from job_scout.sources import nofluffjobs
@@ -32,6 +35,30 @@ def ingest(
         offers = nofluffjobs.parse_email(msg)
         new = storage.save_offers(conn, offers)
         typer.echo(f"{path.name}: {len(offers)} offers found, {new} new")
+
+
+@app.command()
+def fetch(db: Path = DEFAULT_DB, days: int = 7) -> None:
+    """Read alert emails from the last DAYS days in the inbox and store new offers."""
+    load_dotenv()
+    user = os.environ.get("JOB_ALERTS_EMAIL")
+    password = os.environ.get("JOB_ALERTS_APP_PASSWORD")
+    if not user or not password:
+        typer.echo("Set JOB_ALERTS_EMAIL and JOB_ALERTS_APP_PASSWORD in .env (see .env.example).", err=True)
+        raise typer.Exit(1)
+
+    since = date.today() - timedelta(days=days)
+    with imaplib.IMAP4_SSL(inbox.GMAIL_IMAP_HOST) as imap:
+        try:
+            imap.login(user, password)
+        except imaplib.IMAP4.error:
+            typer.echo("Login failed: check the email address and the app password.", err=True)
+            raise typer.Exit(1)
+        messages = inbox.fetch_alerts(imap, nofluffjobs.SENDER_DOMAIN, since)
+
+    offers = [o for msg in messages for o in nofluffjobs.parse_email(msg)]
+    new = storage.save_offers(storage.connect(db), offers)
+    typer.echo(f"{len(messages)} alert emails, {len(offers)} offers found, {new} new")
 
 
 @app.command("list")

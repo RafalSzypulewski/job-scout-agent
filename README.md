@@ -7,13 +7,13 @@ Python agent that collects QA job offers in Tricity, ranks them, and tailors a C
 
 Early work. What exists today:
 
-- Reading saved **No Fluff Jobs** alert emails (`.eml`) and pulling out the offers
+- Reading **No Fluff Jobs** alert emails straight from a Gmail inbox (IMAP), or from saved `.eml` files, and pulling out the offers
 - Storing offers in **SQLite** and skipping duplicates
 - **Scoring** offers with keyword rules from `scoring.toml`
 - A **Markdown digest** of offers saved since the last digest, best match first
 - A `scout` command-line tool, run by hand
 
-Planned next: sending the digest by email, more job boards, reading alerts straight from the inbox, the CV tailor, and running the daily scout on GitHub Actions.
+Planned next: sending the digest by email, more job boards, the CV tailor, and running the daily scout on GitHub Actions.
 
 ## Setup
 
@@ -26,10 +26,16 @@ python -m venv .venv
 
 On macOS or Linux, use `.venv/bin/` instead of `.venv/Scripts/`.
 
+To read alerts from Gmail, copy `.env.example` to `.env` and fill in the alerts inbox address and a Google **app password** (Google Account → Security → App passwords; needs 2-step verification). `.env` is gitignored.
+
 ## Usage
 
 ```bash
-# Read saved alert emails and store new offers
+# Read alert emails from the last 7 days in the inbox and store new offers
+.venv/Scripts/scout fetch
+.venv/Scripts/scout fetch --days 30
+
+# Or read saved alert emails and store new offers
 .venv/Scripts/scout ingest path/to/alert.eml another.eml
 
 # Show stored offers, newest first
@@ -40,6 +46,8 @@ On macOS or Linux, use `.venv/bin/` instead of `.venv/Scripts/`.
 ```
 
 Offers are stored in `data/offers.db`; use `--db` to point at another file. Emails from senders other than No Fluff Jobs are skipped for now.
+
+`fetch` picks up alert emails by date, read or unread, so opening an alert in Gmail does not hide it. Emails seen before are harmless: their offers are already stored and get skipped. The inbox is opened read-only, so nothing in the mailbox changes.
 
 Each offer appears in exactly one digest. Running `digest` again with nothing new prints "No new offers since the last digest." and writes no file.
 
@@ -61,6 +69,7 @@ src/job_scout/
   cli.py                 scout command (ingest, list)
   models.py              Offer record
   dedup.py               link normalisation and duplicate key
+  inbox.py               reading alert emails over IMAP
   storage.py             SQLite storage
   scoring.py             keyword scoring
   digest.py              Markdown digest
@@ -83,9 +92,10 @@ What is tested:
 - **Storage:** repeated runs, duplicates inside one batch, the same job from another board, data kept after reopening the database, which offers have already been in a digest
 - **Scoring:** letter case, multi-word and Polish keywords, negative points, whole-word matching ("lead" does not match "Leading"), each keyword counted once, and that `scoring.toml` loads
 - **Digest:** the generated Markdown is compared with a saved expected file (`tests/fixtures/digest_expected.md`), plus singular wording and stable order for equal scores
-- **CLI:** full ingest → list and ingest → digest → digest-again runs against a temporary database, and a missing rules file
+- **Inbox (IMAP):** search by sender and date, English month names regardless of system language, read-only access that leaves emails unread; a fake IMAP server stands in for Gmail
+- **CLI:** full ingest → list, ingest → digest → digest-again and fetch → fetch-again runs against a temporary database, plus a missing rules file, missing credentials and a wrong password
 
-Tests never touch live websites or a real inbox: everything runs on saved files and a temporary database.
+Tests never touch live websites, a real inbox or real credentials: everything runs on saved files and a temporary database.
 
 GitHub Actions runs the suite on Python 3.12 and 3.15 for every pull request and every push to `main` (see `.github/workflows/tests.yml`).
 
