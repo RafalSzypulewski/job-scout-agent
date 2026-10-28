@@ -11,6 +11,7 @@ Early work. What exists today:
 - Storing offers in **SQLite** and skipping duplicates
 - **Scoring** offers with keyword rules from `scoring.toml`
 - A **Markdown digest** of offers saved since the last digest, best match first, optionally sent by email
+- An **application tracker**: offers you saved and applied to, with the date of every status change
 - A `scout` command-line tool, run by hand locally or on GitHub Actions
 
 Planned next: more job boards and the CV tailor.
@@ -38,7 +39,7 @@ To read alerts from Gmail, copy `.env.example` to `.env` and fill in the alerts 
 # Or read saved alert emails and store new offers
 .venv/Scripts/scout ingest path/to/alert.eml another.eml
 
-# Show stored offers, newest first
+# Show stored offers with their numbers, newest first
 .venv/Scripts/scout list
 
 # Score offers saved since the last digest and write data/digest-<date-time>.md
@@ -55,6 +56,25 @@ Offers are stored in `data/offers.db`; use `--db` to point at another file. Emai
 Each offer appears in exactly one digest. Running `digest` again with nothing new prints "No new offers since the last digest." and writes no file.
 
 With `--email`, the digest goes out through Gmail as plain Markdown plus an HTML version with a clickable table. Nothing is sent when there are no new offers. If sending fails, no file is written and the offers stay waiting for the next digest.
+
+### Tracking applications
+
+```bash
+# Start tracking offer #12 from `scout list` (status: saved)
+.venv/Scripts/scout track add 12
+
+# Or an offer found elsewhere
+.venv/Scripts/scout track add --title "QA Engineer" --company "Acme" --url https://acme.pl/jobs/1
+
+# Record progress, using the tracking number that `track add` printed
+.venv/Scripts/scout track status 1 applied
+
+# Show everything with its history
+.venv/Scripts/scout track list
+#1 | QA Engineer | Acme | saved 2026-11-02 → applied 2026-11-03 → interview 2026-11-12 | https://...
+```
+
+Statuses: `saved`, `applied`, `interview`, `offer`, `rejected`, `withdrawn`, in any order. Each change is stored with that day's date. Tracking numbers are separate from offer numbers, because offers found elsewhere have no offer number. Tracked offers live in the same database and do not affect the digest.
 
 ### Running on GitHub Actions
 
@@ -93,6 +113,7 @@ src/job_scout/
   inbox.py               reading alert emails over IMAP
   mailer.py              sending the digest by email
   master_cv.py           loading and checking the master CV
+  tracker.py             application tracker
   storage.py             SQLite storage
   scoring.py             keyword scoring
   digest.py              Markdown digest
@@ -118,8 +139,9 @@ What is tested:
 - **Digest:** the generated Markdown is compared with a saved expected file (`tests/fixtures/digest_expected.md`), plus singular wording and stable order for equal scores
 - **Inbox (IMAP):** search by sender and date, English month names regardless of system language, read-only access that leaves emails unread; a fake IMAP server stands in for Gmail
 - **Email digest:** headers, the plain-text and HTML versions (table, links, Polish letters); a fake SMTP server records messages instead of sending them
+- **Tracker:** adding from an offer or by hand, the same offer twice, unknown offers, applications and statuses, status history kept in order with dates and per application, and that tracking leaves the digest alone
 - **Master CV check:** a valid CV passes clean; the template gives only placeholder warnings; every error rule (ids, required fields, evidence links, date formats including full dates and bare years, levels, sections of the wrong shape) and invalid YAML, duplicate keys and a non-mapping file
-- **CLI:** full ingest → list, ingest → digest → digest-again and fetch → fetch-again runs against a temporary database, plus a missing rules file, missing credentials and a wrong password; `digest --email` recipient choice, nothing sent when there is nothing new, and a failed send keeping offers for the next digest; `cv check` on the template, on a file with errors, on invalid YAML and on a missing file
+- **CLI:** full ingest → list, ingest → digest → digest-again and fetch → fetch-again runs against a temporary database, plus a missing rules file, missing credentials and a wrong password; `digest --email` recipient choice, nothing sent when there is nothing new, and a failed send keeping offers for the next digest; `cv check` on the template, on a file with errors, on invalid YAML and on a missing file; `track` from adding an offer to an interview, an offer found elsewhere, wrong argument combinations and an empty list
 
 Tests never touch live websites, a real inbox or real credentials: everything runs on saved files and a temporary database.
 

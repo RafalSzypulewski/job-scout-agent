@@ -14,7 +14,7 @@ def conn(tmp_path):
 def test_new_offer_is_saved(conn):
     assert storage.save_offers(conn, [ACME]) == 1
     assert storage.list_offers(conn) == [
-        Offer("nofluffjobs", "https://nofluffjobs.com/pl/job/qa-acme", "QA", "Acme", "Gdańsk")
+        (1, Offer("nofluffjobs", "https://nofluffjobs.com/pl/job/qa-acme", "QA", "Acme", "Gdańsk"))
     ]
 
 

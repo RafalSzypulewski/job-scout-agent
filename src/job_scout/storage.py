@@ -21,6 +21,19 @@ CREATE TABLE IF NOT EXISTS digests (
     last_offer_id INTEGER NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS applications (
+    id INTEGER PRIMARY KEY,
+    offer_id INTEGER UNIQUE REFERENCES offers(id),
+    title TEXT NOT NULL,
+    company TEXT NOT NULL,
+    url TEXT
+);
+CREATE TABLE IF NOT EXISTS application_events (
+    id INTEGER PRIMARY KEY,
+    application_id INTEGER NOT NULL REFERENCES applications(id),
+    status TEXT NOT NULL,
+    happened_on TEXT NOT NULL
+);
 """
 
 
@@ -48,12 +61,13 @@ def save_offers(conn: sqlite3.Connection, offers: list[Offer]) -> int:
     return conn.total_changes - before
 
 
-def list_offers(conn: sqlite3.Connection) -> list[Offer]:
+def list_offers(conn: sqlite3.Connection) -> list[tuple[int, Offer]]:
+    """(offer id, offer) pairs, newest first."""
     rows = conn.execute(
-        "SELECT source, url, title, company, location, salary"
+        "SELECT id, source, url, title, company, location, salary"
         " FROM offers ORDER BY first_seen DESC, id DESC"
     )
-    return [Offer(*row) for row in rows]
+    return [(row[0], Offer(*row[1:])) for row in rows]
 
 
 def undigested_offers(conn: sqlite3.Connection) -> tuple[list[Offer], int]:

@@ -8,7 +8,7 @@ from pathlib import Path
 import typer
 from dotenv import load_dotenv
 
-from job_scout import inbox, mailer, master_cv, storage
+from job_scout import inbox, mailer, master_cv, storage, tracker
 from job_scout.digest import render_digest
 from job_scout.scoring import load_rules
 from job_scout.sources import nofluffjobs
@@ -16,6 +16,8 @@ from job_scout.sources import nofluffjobs
 app = typer.Typer(help="Collect and review job offers.")
 cv_app = typer.Typer(help="Work with the master CV.")
 app.add_typer(cv_app, name="cv")
+track_app = typer.Typer(help="Track offers you save and apply to.")
+app.add_typer(track_app, name="track")
 
 DEFAULT_DB = Path("data/offers.db")
 DEFAULT_CV = Path("master_cv.yaml")
@@ -76,8 +78,8 @@ def fetch(db: Path = DEFAULT_DB, days: int = 7) -> None:
 def list_offers(db: Path = DEFAULT_DB) -> None:
     """Print stored offers, newest first."""
     conn = storage.connect(db)
-    for o in storage.list_offers(conn):
-        typer.echo(f"{o.title} | {o.company} | {o.location or '-'} | {o.salary or '-'} | {o.url}")
+    for offer_id, o in storage.list_offers(conn):
+        typer.echo(f"#{offer_id} | {o.title} | {o.company} | {o.location or '-'} | {o.salary or '-'} | {o.url}")
 
 
 @app.command()
@@ -133,3 +135,50 @@ def cv_check(path: Path = typer.Argument(DEFAULT_CV, exists=True, dir_okay=False
     typer.echo(f"{len(report.errors)} errors, {len(report.warnings)} warnings, {len(report.ids)} ids")
     if report.errors:
         raise typer.Exit(1)
+
+
+@track_app.command("add")
+def track_add(
+    offer: int | None = typer.Argument(None, help="Offer number from `scout list`."),
+    title: str | None = typer.Option(None, help="For an offer found elsewhere."),
+    company: str | None = typer.Option(None, help="For an offer found elsewhere."),
+    url: str | None = typer.Option(None, help="For an offer found elsewhere."),
+    db: Path = DEFAULT_DB,
+) -> None:
+    """Start tracking an offer, by its number or by --title and --company."""
+    manual = title is not None or company is not None or url is not None
+    if (offer is None) == (not manual) or (manual and not (title and company)):
+        typer.echo("Give either an offer number, or --title and --company (and optionally --url).", err=True)
+        raise typer.Exit(1)
+    conn = storage.connect(db)
+    try:
+        if offer is not None:
+            app_id = tracker.add_from_offer(conn, offer, date.today())
+        else:
+            app_id = tracker.add_manual(conn, title, company, url, date.today())
+    except tracker.TrackerError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1)
+    typer.echo(f"Tracking #{app_id} (saved)")
+
+
+@track_app.command("status")
+def track_status(application: int, status: str, db: Path = DEFAULT_DB) -> None:
+    """Record a new status for a tracked application: applied, interview, offer, rejected, ..."""
+    try:
+        tracker.set_status(storage.connect(db), application, status, date.today())
+    except tracker.TrackerError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1)
+    typer.echo(f"#{application}: {status}")
+
+
+@track_app.command("list")
+def track_list(db: Path = DEFAULT_DB) -> None:
+    """Show tracked applications with their status history."""
+    applications = tracker.list_applications(storage.connect(db))
+    if not applications:
+        typer.echo("Nothing tracked yet. Start with `scout track add`.")
+    for a in applications:
+        history = " → ".join(f"{status} {day}" for status, day in a.history)
+        typer.echo(f"#{a.id} | {a.title} | {a.company} | {history} | {a.url or '-'}")
