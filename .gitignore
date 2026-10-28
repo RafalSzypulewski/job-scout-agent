@@ -2,12 +2,20 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
+build/
 .venv/
 .pytest_cache/
+
+# Editor settings
+.vscode/
 
 # Secrets and personal data
 .env
 master_cv.yaml
+
+# Real emails contain personal data; cleaned-up test emails are kept
+*.eml
+!tests/fixtures/*.eml
 
 # Local database and generated output
 data/
