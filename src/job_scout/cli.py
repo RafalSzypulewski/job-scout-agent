@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from job_scout import cv_layout, cv_render, inbox, llm, mailer, master_cv, storage, tailor, tailored_cv, tracker
 from job_scout.digest import render_digest
 from job_scout.scoring import load_rules
-from job_scout.sources import nofluffjobs
+from job_scout.sources import SOURCES, source_for
 
 app = typer.Typer(help="Collect and review job offers.")
 cv_app = typer.Typer(help="Work with the master CV.")
@@ -69,10 +69,11 @@ def ingest(
         for path in files:
             with path.open("rb") as f:
                 msg = message_from_binary_file(f, policy=policy.default)
-            if not nofluffjobs.is_alert(msg):
+            source = source_for(msg)
+            if source is None:
                 typer.echo(f"{path.name}: skipped, not a known alert sender")
                 continue
-            offers = nofluffjobs.parse_email(msg)
+            offers = source.parse_email(msg)
             new = storage.save_offers(conn, offers)
             typer.echo(f"{path.name}: {_count(len(offers), 'offer')} found, {new} new")
 
@@ -88,9 +89,10 @@ def fetch(db: Path = DEFAULT_DB, days: int = 7) -> None:
         except imaplib.IMAP4.error:
             typer.echo(LOGIN_FAILED, err=True)
             raise typer.Exit(1)
-        messages = inbox.fetch_alerts(imap, nofluffjobs.SENDER_DOMAIN, since)
+        found = [(source, msg) for source in SOURCES for msg in inbox.fetch_alerts(imap, source.SENDER_DOMAIN, since)]
 
-    offers = [o for msg in messages for o in nofluffjobs.parse_email(msg)]
+    messages = [msg for _, msg in found]
+    offers = [o for source, msg in found for o in source.parse_email(msg)]
     with _db(db) as conn:
         new = storage.save_offers(conn, offers)
     typer.echo(f"{_count(len(messages), 'alert email')}, {_count(len(offers), 'offer')} found, {new} new")

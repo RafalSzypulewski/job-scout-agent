@@ -4,7 +4,7 @@ import pytest
 
 from job_scout.inbox import fetch_alerts, imap_date
 
-from conftest import NFJ_ALERT, FakeIMAP
+from conftest import NFJ_ALERT, PRACUJ_ALERT, FakeIMAP
 
 
 @pytest.mark.parametrize(
@@ -41,3 +41,9 @@ def test_returns_parsed_emails():
 
 def test_no_matching_emails():
     assert fetch_alerts(FakeIMAP([]), "nofluffjobs.com", date(2026, 10, 21)) == []
+
+
+def test_only_emails_from_the_sender_are_returned():
+    imap = FakeIMAP([NFJ_ALERT.read_bytes(), PRACUJ_ALERT.read_bytes()])
+    messages = fetch_alerts(imap, "pracuj.pl", date(2026, 10, 21))
+    assert [m["From"] for m in messages] == ['"Wyszukiwane w Pracuj.pl" <jobalert@wysylka.pracuj.pl>']

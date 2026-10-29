@@ -1,6 +1,6 @@
 import imaplib
 import smtplib
-from email import message_from_binary_file, policy
+from email import message_from_binary_file, message_from_bytes, policy
 from pathlib import Path
 
 import pytest
@@ -8,11 +8,18 @@ from bs4 import BeautifulSoup
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NFJ_ALERT = FIXTURES / "nofluffjobs_alert.eml"
+PRACUJ_ALERT = FIXTURES / "pracuj_alert.eml"
 
 
 @pytest.fixture
 def nfj_alert():
     with NFJ_ALERT.open("rb") as f:
+        return message_from_binary_file(f, policy=policy.default)
+
+
+@pytest.fixture
+def pracuj_alert():
+    with PRACUJ_ALERT.open("rb") as f:
         return message_from_binary_file(f, policy=policy.default)
 
 
@@ -31,7 +38,8 @@ def alert_with_first_offers(count: int) -> bytes:
 class FakeIMAP:
     """Stands in for imaplib.IMAP4_SSL; the "server" holds raw emails.
 
-    The search criteria are recorded, not applied: every email matches.
+    Search criteria are recorded; FROM is applied like Gmail does (the sender
+    contains the text), SINCE is not: every email counts as recent.
     """
 
     PASSWORD = "app-password"
@@ -58,7 +66,13 @@ class FakeIMAP:
 
     def search(self, charset, *criteria):
         self.searches.append(criteria)
-        return "OK", [" ".join(str(i + 1) for i in range(len(self.emails))).encode()]
+        sender = criteria[criteria.index("FROM") + 1].strip('"').lower() if "FROM" in criteria else ""
+        matching = [
+            str(i + 1)
+            for i, raw in enumerate(self.emails)
+            if sender in message_from_bytes(raw, policy=policy.default).get("From", "").lower()
+        ]
+        return "OK", [" ".join(matching).encode()]
 
     def fetch(self, num, parts):
         self.fetches.append(parts)
