@@ -2,6 +2,7 @@ import copy
 
 import pytest
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from pypdf import PdfReader
 
 from job_scout import cv_layout, cv_render, master_cv, tailored_cv
@@ -71,10 +72,21 @@ def test_docx_has_every_block_in_order(tmp_path):
     path = tmp_path / "cv.docx"
     cv_render.to_docx(EXPECTED_BLOCKS, path)
     doc = Document(path)
-    assert [p.text for p in doc.paragraphs] == [b.text for b in EXPECTED_BLOCKS]
+    # An entry's dates sit after a tab, flush right.
+    expected = [b.text.replace(" | ", "\t") if b.kind == "entry" else b.text for b in EXPECTED_BLOCKS]
+    assert [p.text for p in doc.paragraphs] == expected
     assert doc.tables == []
     assert doc.paragraphs[3].style.name == "Heading 1"
+    assert doc.paragraphs[3].runs[0].font.all_caps
+    assert doc.paragraphs[4].alignment is None  # body text stays left-aligned
+    assert doc.paragraphs[0].alignment == WD_ALIGN_PARAGRAPH.CENTER
     assert doc.paragraphs[7].style.name == "List Bullet"
+
+
+def test_docx_entry_without_dates_has_no_tab(tmp_path):
+    path = tmp_path / "cv.docx"
+    cv_render.to_docx([Block("entry", "job-scout-agent")], path)
+    assert Document(path).paragraphs[0].text == "job-scout-agent"
 
 
 @needs_font
@@ -83,7 +95,8 @@ def test_pdf_contains_text_with_polish_letters(tmp_path):
     cv_render.to_pdf(cv_layout.build(TAILORED, CV), path, FONT)
     text = PdfReader(path).pages[0].extract_text()
     assert "First Last" in text
-    assert "Summary" in text
+    assert "SUMMARY" in text  # section headings are printed in capitals
+    assert "2023-01 – present" in text
     assert "Gdańsk" in text  # names keep their Polish letters in the English CV
     assert "I hereby consent" in text
 
