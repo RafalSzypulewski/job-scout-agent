@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 from job_scout import cli
 from job_scout.cli import app
 
-from conftest import NFJ_ALERT, FakeIMAP, FakeSMTP
+from conftest import NFJ_ALERT, FakeIMAP, FakeSMTP, alert_with_first_offers
 
 runner = CliRunner()
 
@@ -22,10 +22,10 @@ def test_ingest_then_ingest_again(tmp_path):
 
     first = runner.invoke(app, ["ingest", str(NFJ_ALERT), "--db", db])
     assert first.exit_code == 0, first.output
-    assert "4 offers found, 3 new" in first.output
+    assert "5 offers found, 5 new" in first.output
 
     second = runner.invoke(app, ["ingest", str(NFJ_ALERT), "--db", db])
-    assert "4 offers found, 0 new" in second.output
+    assert "5 offers found, 0 new" in second.output
 
 
 def test_ingest_skips_unknown_sender(tmp_path):
@@ -41,8 +41,9 @@ def test_list_shows_stored_offers(tmp_path):
     runner.invoke(app, ["ingest", str(NFJ_ALERT), "--db", db])
     result = runner.invoke(app, ["list", "--db", db])
     assert result.exit_code == 0
-    assert "#1 | Junior QA Engineer | Acme Software | Gdańsk" in result.output
-    assert "Manual Tester | Sopot Games | Sopot | -" in result.output
+    assert "#1 | Test Automation Engineer (Kotlin, Appium) [M/F] | Arche Solutions Sp. z o.o. | available remotely" in result.output
+    assert "Smart Signal Testing Specialist | Capgemini Polska Sp. z o.o. |" in result.output
+    assert "Bydgoszcz, Gdańsk, Opole | - |" in result.output  # hidden salary
 
 
 def test_digest_writes_file_then_has_nothing_new(tmp_path):
@@ -55,7 +56,7 @@ def test_digest_writes_file_then_has_nothing_new(tmp_path):
     files = list(out.glob("digest-*.md"))
     assert len(files) == 1
     text = files[0].read_text(encoding="utf-8")
-    assert "3 new offers, best match first." in text
+    assert "5 new offers, best match first." in text
     assert text in first.output
 
     second = runner.invoke(app, ["digest", "--db", db, "--rules", RULES, "--out-dir", str(out)])
@@ -66,11 +67,11 @@ def test_digest_writes_file_then_has_nothing_new(tmp_path):
 
 def test_digest_ranks_by_given_rules(tmp_path):
     rules = tmp_path / "rules.toml"
-    rules.write_text('[title]\njunior = 5\n\n[location]\n', encoding="utf-8")
+    rules.write_text('[title]\npython = 5\n\n[location]\n', encoding="utf-8")
     db = str(tmp_path / "offers.db")
     runner.invoke(app, ["ingest", str(NFJ_ALERT), "--db", db])
     result = runner.invoke(app, ["digest", "--db", db, "--rules", str(rules), "--out-dir", str(tmp_path)])
-    assert result.output.index("Junior QA Engineer") < result.output.index("Manual Tester")
+    assert result.output.index("Python QA Automation") < result.output.index("Test Automation Engineer (Kotlin")
 
 
 def test_digest_with_missing_rules_file_fails(tmp_path):
@@ -94,10 +95,10 @@ def test_fetch_stores_offers_then_skips_them(fake_inbox, tmp_path):
 
     first = runner.invoke(app, ["fetch", "--db", db])
     assert first.exit_code == 0, first.output
-    assert "1 alert email, 4 offers found, 3 new" in first.output
+    assert "1 alert email, 5 offers found, 5 new" in first.output
 
     second = runner.invoke(app, ["fetch", "--db", db])
-    assert "1 alert email, 4 offers found, 0 new" in second.output
+    assert "1 alert email, 5 offers found, 0 new" in second.output
 
 
 def test_fetch_without_credentials_fails(fake_inbox, monkeypatch, tmp_path):
@@ -140,8 +141,8 @@ def test_digest_email_is_sent_to_alerts_address_by_default(fake_smtp, tmp_path):
     assert "Sent to alerts@example.com" in result.output
     [msg] = fake_smtp.sent
     assert msg["To"] == "alerts@example.com"
-    assert msg["Subject"].endswith("(3 new)")
-    assert "Junior QA Engineer" in msg.get_body(preferencelist=("plain",)).get_content()
+    assert msg["Subject"].endswith("(5 new)")
+    assert "Python QA Automation" in msg.get_body(preferencelist=("plain",)).get_content()
 
 
 def test_digest_email_goes_to_digest_to(fake_smtp, monkeypatch, tmp_path):
@@ -171,7 +172,7 @@ def test_failed_send_keeps_offers_for_next_digest(fake_smtp, monkeypatch, tmp_pa
     monkeypatch.setenv("JOB_ALERTS_APP_PASSWORD", FakeSMTP.PASSWORD)
     retry = digest_email(tmp_path, db)
     assert retry.exit_code == 0, retry.output
-    assert fake_smtp.sent[0]["Subject"].endswith("(3 new)")
+    assert fake_smtp.sent[0]["Subject"].endswith("(5 new)")
 
 
 def test_digest_email_without_credentials_fails(fake_smtp, monkeypatch, tmp_path):
@@ -240,8 +241,8 @@ def test_track_offer_through_to_interview(tmp_path):
     today = date.today().isoformat()
     listed = track(db, "list")
     assert (
-        f"#1 | Junior QA Engineer | Acme Software | saved {today} → applied {today} → interview {today}"
-        " | https://nofluffjobs.com/pl/job/junior-qa-engineer-acme-gdansk"
+        f"#1 | Test Automation Engineer (Kotlin, Appium) [M/F] | Arche Solutions Sp. z o.o. | saved {today} → applied {today} → interview {today}"
+        " | https://nofluffjobs.com/pl/job/test-automation-engineer-kotlin-appium-m-f-arche-solutions-remote"
     ) in listed.output
 
 
@@ -384,10 +385,7 @@ def test_cv_tailor_reports_ai_failure_and_writes_nothing(monkeypatch, tmp_path):
 
 def test_ingest_wording_for_one_offer(tmp_path):
     eml = tmp_path / "one.eml"
-    raw = NFJ_ALERT.read_text(encoding="utf-8")
-    start = raw.index('<a href="https://nofluffjobs.com/pl/job/test-automation')
-    end = raw.index("<p><a href")
-    eml.write_text(raw[:start] + raw[end:], encoding="utf-8")  # keeps only the first offer
+    eml.write_bytes(alert_with_first_offers(1))
     result = runner.invoke(app, ["ingest", str(eml), "--db", str(tmp_path / "o.db")])
     assert "one.eml: 1 offer found, 1 new" in result.output
 

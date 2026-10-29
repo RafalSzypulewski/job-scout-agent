@@ -36,7 +36,7 @@ def test_returns_parsed_emails():
     imap = FakeIMAP([NFJ_ALERT.read_bytes(), NFJ_ALERT.read_bytes()])
     messages = fetch_alerts(imap, "nofluffjobs.com", date(2026, 10, 21))
     assert len(messages) == 2
-    assert messages[0]["Subject"] == "Nowe oferty dla Ciebie: tester"
+    assert messages[0]["Subject"].startswith("Nowe oferty pracy, 5 dopasowane do Twoich kryteriów")
 
 
 def test_no_matching_emails():

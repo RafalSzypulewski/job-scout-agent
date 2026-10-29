@@ -4,15 +4,28 @@ from email import message_from_binary_file, policy
 from pathlib import Path
 
 import pytest
+from bs4 import BeautifulSoup
 
 FIXTURES = Path(__file__).parent / "fixtures"
-NFJ_ALERT = FIXTURES / "nofluffjobs_alert_STANDIN.eml"
+NFJ_ALERT = FIXTURES / "nofluffjobs_alert.eml"
 
 
 @pytest.fixture
 def nfj_alert():
     with NFJ_ALERT.open("rb") as f:
         return message_from_binary_file(f, policy=policy.default)
+
+
+def alert_with_first_offers(count: int) -> bytes:
+    """The real alert email, keeping only its first `count` offer rows."""
+    with NFJ_ALERT.open("rb") as f:
+        msg = message_from_binary_file(f, policy=policy.default)
+    body = msg.get_body(preferencelist=("html",))
+    soup = BeautifulSoup(body.get_content(), "html.parser")
+    for row in soup.find_all("tr", class_="postings-table__item")[count:]:
+        row.decompose()
+    body.set_content(str(soup), subtype="html", cte="quoted-printable")
+    return msg.as_bytes()
 
 
 class FakeIMAP:
