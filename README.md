@@ -3,7 +3,7 @@
 
 A personal job-search agent, built as a QA automation portfolio project. It collects QA job offers for Tricity (Gdańsk, Gdynia, Sopot) and remote roles in Poland, ranks them, tracks applications, and tailors a CV to a chosen offer with Claude, without inventing experience.
 
-The test suite is the point of the project: **170 pytest tests, 98% line coverage**, no network access, run in CI on Python 3.12 and 3.15. See [How it is tested](#how-it-is-tested).
+The test suite is the point of the project: **178 pytest tests, 99% line coverage**, no network access, run in CI on Python 3.12 and 3.15. See [How it is tested](#how-it-is-tested).
 
 ## What it does
 
@@ -38,6 +38,7 @@ The agent is treated like a product under test: every part has automated tests, 
 
 | Level | What it covers | How |
 |---|---|---|
+| **Contract** | The No Fluff Jobs alert layout | Parser tests run against a real alert (personal data removed); they fail first if the job board changes its emails |
 | **Unit** | Email parsing, duplicate detection, scoring, storage, tracker, master CV rules, the fact check | Plain pytest, parametrised over edge cases (letter case, Polish letters, whole-word matching, date formats) |
 | **Golden files** | The digest and the CV layout | Output compared exactly with a saved expected result; any change shows up as a diff |
 | **Integration with test doubles** | Gmail (IMAP and SMTP), the `claude` command, the AI replies | Fake servers and a fake process stand in for the real services (see below) |
@@ -54,16 +55,15 @@ The agent is treated like a product under test: every part has automated tests, 
 | Gmail sending (SMTP) | `FakeSMTP`: records messages instead of sending them |
 | `claude -p` process | A fake `subprocess.run` that returns prepared output, errors or a timeout |
 | Claude's replies | `FakeAI`: returns prepared replies in order and keeps the prompts it was sent |
-| Real job alerts | A stand-in `.eml` fixture (see the gaps below) |
+| Real job alerts in the inbox | A real No Fluff Jobs alert saved as a fixture, with personal data removed |
 
 ### CI
 
-GitHub Actions runs the suite on every pull request and every push to `main`, on Python 3.12 (the lowest supported version) and 3.15 (the development version). Each run prints a coverage report and adds a coverage table to the run's summary page. Coverage is 98%; the uncovered lines are rare error paths.
+GitHub Actions runs the suite on every pull request and every push to `main`, on Python 3.12 (the lowest supported version) and 3.15 (the development version). Each run prints a coverage report and adds a coverage table to the run's summary page. Coverage is 99%; the uncovered lines are rare error paths.
 
 ### What is not tested automatically, and why
 
 - **Real Gmail and real Claude.** Tests would need credentials, be slow and flaky, and use up limits. These were checked by hand instead: a real Gmail login and IMAP search, a manual run of the GitHub Actions workflow, and a real `cv tailor` run on a real job ad.
-- **The real alert email format.** The No Fluff Jobs parser is tested against a made-up email until a real alert arrives. A real marketing email from the same sender has already shown that real links are encoded tracking redirects, so the parser will need a change.
 - **How faithfully Claude rewords a fact.** The fact check guarantees every line comes from a real fact, not that it is phrased without overstating it. The summary is free text. The tailored CV is always read by a human before it is sent.
 - **Visual layout of DOCX and PDF.** Checked by eye; the tests check content, order and styles, not pixels.
 
@@ -71,7 +71,7 @@ GitHub Actions runs the suite on every pull request and every push to `main`, on
 
 - **Unclosed database connections.** Turning on coverage surfaced `ResourceWarning: unclosed database`: every command opened SQLite and never closed it. Fixed with a helper that always closes the connection, a test that runs six commands and checks every connection is closed, and a pytest setting that turns the warning into an error.
 - **A test that broke when the user tuned the ranking.** A test checked the actual point values in `scoring.toml`, a personal settings file, so editing the ranking failed CI. Changed to check only the file's shape, with ranking tests using their own rules.
-- **Wrong assumption about alert emails.** The first real email from No Fluff Jobs showed its links go through an encoded tracking redirect, which the stand-in fixture did not have.
+- **A parser that passed its tests but found nothing in real emails.** The parser was first written and tested against a made-up alert. The first real alert gave 0 offers: real offers sit behind encoded click-tracking redirects, in a different HTML layout. The made-up fixture would have kept passing. Fixed by decoding the redirects and replacing the made-up fixture with the real (cleaned) alert, so the tests now guard the real format.
 - **Justified PDF text.** A visual check of the first PDF showed spread-out words in the contact line (the PDF library justifies by default); switched to left alignment.
 
 ## Design decisions
@@ -87,7 +87,6 @@ GitHub Actions runs the suite on every pull request and every push to `main`, on
 
 All parts work end to end. Open items:
 
-- Parse real No Fluff Jobs alerts (encoded tracking links) once one arrives, and replace the stand-in fixture.
 - Turn on the twice-daily schedule in [`daily-scout.yml`](.github/workflows/daily-scout.yml).
 - More job boards.
 
@@ -244,7 +243,7 @@ Both files are plain, ATS-friendly text (no tables, columns or images), with the
 
 ### What is tested, area by area
 
-- **Parser:** offer fields, missing salary, links that are not job ads, emails with no HTML part, unknown senders
+- **Parser (contract tests on a real alert):** all five offers and no other links, offer fields, hidden salary, location without a leading "in", tracking links decoded, other links left as they are, emails with no HTML part, unknown senders
 - **Duplicate detection:** link variants, case and spacing, different cities, missing location
 - **Storage:** repeated runs, duplicates inside one batch, the same job from another board, data kept after reopening the database, which offers have already been in a digest
 - **Scoring:** letter case, multi-word and Polish keywords, negative points, whole-word matching ("lead" does not match "Leading"), each keyword counted once, and that `scoring.toml` loads
@@ -259,7 +258,7 @@ Both files are plain, ATS-friendly text (no tables, columns or images), with the
 - **Master CV check:** a valid CV passes clean; the template gives only placeholder warnings; every error rule (ids, required fields, evidence links, date formats including full dates and bare years, levels, sections of the wrong shape) and invalid YAML, duplicate keys and a non-mapping file
 - **CLI:** full ingest → list, ingest → digest → digest-again and fetch → fetch-again runs against a temporary database, plus a missing rules file, missing credentials (pointing to repository secrets when running on GitHub Actions), a wrong password, singular wording, and every command closing the database; `digest --email` recipient choice, nothing sent when there is nothing new, and a failed send keeping offers for the next digest; `cv check` on the template, on a file with errors, on invalid YAML and on a missing file; `track` from adding an offer to an interview, an offer found elsewhere, wrong argument combinations and an empty list; `cv render` writing DOCX and PDF, rejecting an invented fact without writing files, refusing a master CV with errors, and a missing font; `cv tailor` writing JSON, DOCX and PDF, and an AI failure writing nothing
 
-The stand-in alert email is described in [tests/fixtures/README.md](tests/fixtures/README.md).
+How the real alert fixture was cleaned is described in [tests/fixtures/README.md](tests/fixtures/README.md).
 
 ## Project layout
 
