@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 from job_scout import cli
 from job_scout.cli import app
 
-from conftest import NFJ_ALERT, FakeIMAP, FakeSMTP, alert_with_first_offers
+from conftest import NFJ_ALERT, PRACUJ_ALERT, FakeIMAP, FakeSMTP, alert_with_first_offers
 
 runner = CliRunner()
 
@@ -30,7 +30,7 @@ def test_ingest_then_ingest_again(tmp_path):
 
 def test_ingest_skips_unknown_sender(tmp_path):
     eml = tmp_path / "other.eml"
-    eml.write_text("From: alerts@pracuj.pl\nSubject: x\n\nbody\n")
+    eml.write_text("From: alerts@justjoin.it\nSubject: x\n\nbody\n")
     result = runner.invoke(app, ["ingest", str(eml), "--db", str(tmp_path / "o.db")])
     assert result.exit_code == 0
     assert "skipped" in result.output
@@ -419,3 +419,20 @@ def test_commands_close_the_database(monkeypatch, tmp_path):
     for conn in opened:
         with pytest.raises(sqlite3.ProgrammingError, match="closed"):
             conn.execute("SELECT 1")
+
+
+def test_ingest_pracuj_alert(tmp_path):
+    db = str(tmp_path / "offers.db")
+    result = runner.invoke(app, ["ingest", str(PRACUJ_ALERT), "--db", db])
+    assert "pracuj_alert.eml: 1 offer found, 1 new" in result.output
+    listed = runner.invoke(app, ["list", "--db", db])
+    assert ("#1 | Senior Test Automation Engineer (K/M) | ALIOR BANK | Gdańsk | - |"
+            " https://www.pracuj.pl/praca/senior-test-automation-engineer-k-m-gdansk,oferta,1005186037") in listed.output
+
+
+def test_fetch_reads_alerts_from_both_job_boards(fake_inbox, tmp_path):
+    fake_inbox.emails.append(PRACUJ_ALERT.read_bytes())
+    result = runner.invoke(app, ["fetch", "--db", str(tmp_path / "offers.db")])
+    assert result.exit_code == 0, result.output
+    assert "2 alert emails, 6 offers found, 6 new" in result.output
+    assert [s[1] for s in fake_inbox.searches] == ['"nofluffjobs.com"', '"pracuj.pl"']

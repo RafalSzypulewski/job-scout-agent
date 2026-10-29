@@ -3,13 +3,13 @@
 
 A personal job-search agent, built as a QA automation portfolio project. It collects QA job offers for Tricity (Gdańsk, Gdynia, Sopot) and remote roles in Poland, ranks them, tracks applications, and tailors a CV to a chosen offer with Claude, without inventing experience.
 
-The test suite is the point of the project: **178 pytest tests, 99% line coverage**, no network access, run in CI on Python 3.12 and 3.15. See [How it is tested](#how-it-is-tested).
+The test suite is the point of the project: **187 pytest tests, 99% line coverage**, no network access, run in CI on Python 3.12 and 3.15. See [How it is tested](#how-it-is-tested).
 
 ## What it does
 
 | Part | What it does | Commands |
 |---|---|---|
-| **Job scout** | Reads job-alert emails from a Gmail inbox, pulls out the offers, skips duplicates, scores each offer with keyword rules and sends a digest, best match first | `scout fetch`, `scout digest --email` |
+| **Job scout** | Reads job-alert emails from No Fluff Jobs and Pracuj.pl in a Gmail inbox, pulls out the offers, skips duplicates, scores each offer with keyword rules and sends a digest, best match first | `scout fetch`, `scout digest --email` |
 | **Tracker** | Keeps the offers you saved and applied to, with the date of every status change | `scout track add / status / list` |
 | **CV tailor** | Claude reads a job ad and writes a CV from your master CV's facts only; every line is fact-checked before a DOCX or PDF is written | `scout cv tailor ad.txt --pdf` |
 
@@ -38,7 +38,7 @@ The agent is treated like a product under test: every part has automated tests, 
 
 | Level | What it covers | How |
 |---|---|---|
-| **Contract** | The No Fluff Jobs alert layout | Parser tests run against a real alert (personal data removed); they fail first if the job board changes its emails |
+| **Contract** | Each job board's alert layout (No Fluff Jobs, Pracuj.pl) | Parser tests run against a real alert from each board (personal data removed); they fail first if a board changes its emails |
 | **Unit** | Email parsing, duplicate detection, scoring, storage, tracker, master CV rules, the fact check | Plain pytest, parametrised over edge cases (letter case, Polish letters, whole-word matching, date formats) |
 | **Golden files** | The digest and the CV layout | Output compared exactly with a saved expected result; any change shows up as a diff |
 | **Integration with test doubles** | Gmail (IMAP and SMTP), the `claude` command, the AI replies | Fake servers and a fake process stand in for the real services (see below) |
@@ -55,7 +55,7 @@ The agent is treated like a product under test: every part has automated tests, 
 | Gmail sending (SMTP) | `FakeSMTP`: records messages instead of sending them |
 | `claude -p` process | A fake `subprocess.run` that returns prepared output, errors or a timeout |
 | Claude's replies | `FakeAI`: returns prepared replies in order and keeps the prompts it was sent |
-| Real job alerts in the inbox | A real No Fluff Jobs alert saved as a fixture, with personal data removed |
+| Real job alerts in the inbox | A real alert from each job board saved as a fixture, with personal data removed |
 
 ### CI
 
@@ -88,7 +88,7 @@ GitHub Actions runs the suite on every pull request and every push to `main`, on
 All parts work end to end. Open items:
 
 - Turn on the twice-daily schedule in [`daily-scout.yml`](.github/workflows/daily-scout.yml).
-- More job boards.
+- More job boards (JustJoin.it, LinkedIn): send a real alert from each to build its parser and contract test.
 
 ---
 
@@ -125,7 +125,7 @@ To read alerts from Gmail, copy `.env.example` to `.env` and fill in the alerts 
 .venv/Scripts/scout digest --email
 ```
 
-Offers are stored in `data/offers.db`; use `--db` to point at another file. Emails from senders other than No Fluff Jobs are skipped for now.
+Offers are stored in `data/offers.db`; use `--db` to point at another file. Alerts from No Fluff Jobs and Pracuj.pl are read; emails from other senders are skipped.
 
 The digest table starts with each offer's number (`#`), so you can start tracking one straight from the digest email with `scout track add <#>`.
 
@@ -243,12 +243,13 @@ Both files are plain, ATS-friendly text (no tables, columns or images), with the
 
 ### What is tested, area by area
 
-- **Parser (contract tests on a real alert):** all five offers and no other links, offer fields, hidden salary, location without a leading "in", tracking links decoded, other links left as they are, emails with no HTML part, unknown senders
+- **No Fluff Jobs parser (contract tests on a real alert):** all five offers and no other links, offer fields, hidden salary, location without a leading "in", tracking links decoded, other links left as they are, emails with no HTML part, unknown senders
+- **Pracuj.pl parser (contract tests on a real alert):** the offer and no other links (logo, search, survey, app stores, account pages), offer fields, a company link that is not an offer, emails with no HTML part, and each alert going to its own job board
 - **Duplicate detection:** link variants, case and spacing, different cities, missing location
 - **Storage:** repeated runs, duplicates inside one batch, the same job from another board, data kept after reopening the database, which offers have already been in a digest
 - **Scoring:** letter case, multi-word and Polish keywords, negative points, whole-word matching ("lead" does not match "Leading"), each keyword counted once, and that `scoring.toml` loads
 - **Digest:** the generated Markdown, with offer numbers, is compared with a saved expected file (`tests/fixtures/digest_expected.md`), plus singular wording and stable order for equal scores
-- **Inbox (IMAP):** search by sender and date, English month names regardless of system language, read-only access that leaves emails unread; a fake IMAP server stands in for Gmail
+- **Inbox (IMAP):** search by sender and date, only the searched sender's emails returned, English month names regardless of system language, read-only access that leaves emails unread; a fake IMAP server stands in for Gmail
 - **Email digest:** headers, the plain-text and HTML versions (table, links, Polish letters); a fake SMTP server records messages instead of sending them
 - **Tracker:** adding from an offer or by hand, the same offer twice, unknown offers, applications and statuses, status history kept in order with dates and per application, and that tracking leaves the digest alone
 - **Fact check:** the example tailored CV passes; invented, missing, empty and non-text fact ids are rejected, as are a missing summary or title, malformed gaps, sections and bullets, and invalid JSON
@@ -279,7 +280,9 @@ src/job_scout/
   tailored_cv.py         tailored CV format and fact check
   cv_layout.py           CV content shared by DOCX and PDF
   cv_render.py           writing DOCX and PDF
+  sources/__init__.py    the list of supported job boards
   sources/nofluffjobs.py parser for No Fluff Jobs alert emails
+  sources/pracuj.py      parser for Pracuj.pl alert emails
 tests/
   fixtures/              saved emails, the expected digest and an example tailored CV
 docs/
