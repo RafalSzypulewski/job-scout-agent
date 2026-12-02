@@ -85,6 +85,16 @@ def test_facts_of_one_entry_are_grouped_under_one_heading():
     ]
 
 
+def test_jobs_are_printed_newest_first_whatever_order_the_ai_cites_them():
+    tailored = copy.deepcopy(TAILORED)
+    tailored["sections"] = [{"title": "Experience", "bullets": [
+        {"text": "b", "fact_id": "job-2-1"},
+        {"text": "a", "fact_id": "job-1-1"},
+    ]}]
+    entries = [b.text for b in cv_layout.build(tailored, CV) if b.kind == "entry"]
+    assert [e.split(" | ")[1] for e in entries] == ["01/2023 – Present", "06/2020 – 12/2022"]
+
+
 def test_facts_about_the_person_are_not_printed_as_bullets():
     tailored = copy.deepcopy(TAILORED)
     tailored["sections"] = [{"bullets": [{"text": "about me", "fact_id": "about-1"}]}]
