@@ -3,7 +3,7 @@
 Format (JSON, English only):
     {
       "summary": "...",
-      "sections": [{"title": "...", "bullets": [{"text": "...", "fact_id": "job-1-1"}]}],
+      "sections": [{"bullets": [{"text": "...", "fact_id": "job-1-1"}]}],
       "gaps": ["requirement with no matching fact", ...]
     }
 """
@@ -41,10 +41,8 @@ def verify(tailored, master_ids: set[str]) -> list[str]:
     for i, section in enumerate(sections, start=1):
         where = f"section #{i}"
         if not isinstance(section, dict):
-            problems.append(f"{where}: should have a title and bullets")
+            problems.append(f"{where}: should have bullets")
             continue
-        if not _filled(section.get("title")):
-            problems.append(f"{where}: title is missing")
         bullets = section.get("bullets")
         if not isinstance(bullets, list) or not bullets:
             problems.append(f"{where}: bullets should be a non-empty list")

@@ -2,7 +2,6 @@
   "summary": "QA Engineer with hands-on test automation in Playwright and Python, looking for a mid-level role in Tricity.",
   "sections": [
     {
-      "title": "Experience",
       "bullets": [
         {"text": "Designed and ran manual test cases, tracked defects in Jira.", "fact_id": "job-1-1"},
         {"text": "Automated regression checks with Playwright and TypeScript in CI.", "fact_id": "job-1-2"},
@@ -10,14 +9,12 @@
       ]
     },
     {
-      "title": "Projects",
       "bullets": [
         {"text": "Built a Python job-search agent: email alerts, de-duplication, scoring, daily digest.", "fact_id": "proj-job-scout-1"},
         {"text": "Wrote its pytest suite, run in GitHub Actions on two Python versions.", "fact_id": "proj-job-scout-2"}
       ]
     },
     {
-      "title": "Skills",
       "bullets": [
         {"text": "Python (working)", "fact_id": "skill-python"},
         {"text": "Playwright (basic)", "fact_id": "skill-playwright"}

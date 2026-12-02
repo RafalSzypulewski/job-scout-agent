@@ -74,11 +74,10 @@ def test_sections_must_be_a_non_empty_list(sections):
 
 
 def test_section_problems():
-    sections = [{"title": "", "bullets": [{"text": "x", "fact_id": "job-1-1"}]}, {"title": "Skills", "bullets": []}, "x"]
+    sections = [{"bullets": []}, "x"]
     assert verify(changed(sections=sections), IDS) == [
-        "section #1: title is missing",
-        "section #2: bullets should be a non-empty list",
-        "section #3: should have a title and bullets",
+        "section #1: bullets should be a non-empty list",
+        "section #2: should have bullets",
     ]
 
 
