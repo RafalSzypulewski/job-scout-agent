@@ -47,6 +47,11 @@ def build(tailored: dict, cv: dict) -> list[Block]:
             text = skill_names[bullet["fact_id"]] if section == "skills" else bullet["text"]
             grouped.setdefault(section, {}).setdefault(heading, []).append(text)
 
+    if "experience" in grouped:  # newest job first, whatever order the AI cited them in
+        newest_first = sorted(cv["experience"], key=lambda job: job.get("start") or "", reverse=True)
+        order = [_heading("experience", job) for job in newest_first]
+        grouped["experience"] = {h: grouped["experience"][h] for h in order if h in grouped["experience"]}
+
     grouped.pop("about", None)  # facts about the person feed the summary; they are not printed as bullets
     for section, title in SECTION_TITLES.items():
         if section not in grouped:
