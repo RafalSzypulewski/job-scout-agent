@@ -35,6 +35,7 @@ Rules:
 - You may select, reorder and rephrase facts, and use the ad's keywords where they are true for the fact.
   Never add a skill, tool, number or responsibility that the fact does not state.
 - Do not write dates or periods in bullets (no "from March 2025 to ..."); the CV prints dates next to each job.
+- Facts in "about" are for the summary only; do not turn them into bullets.
 - Skills: add a bullet for each skill in <master_cv> that the ad asks for. Its fact_id is the skill's id
   and its text is the skill's name only, without the level.
 - The CV titles and orders its sections itself; just group the bullets in sections.

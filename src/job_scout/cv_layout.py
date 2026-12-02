@@ -47,8 +47,7 @@ def build(tailored: dict, cv: dict) -> list[Block]:
             text = skill_names[bullet["fact_id"]] if section == "skills" else bullet["text"]
             grouped.setdefault(section, {}).setdefault(heading, []).append(text)
 
-    # Facts about the person as a whole belong with the summary.
-    blocks += [Block("bullet", text) for texts in grouped.pop("about", {}).values() for text in texts]
+    grouped.pop("about", None)  # facts about the person feed the summary; they are not printed as bullets
     for section, title in SECTION_TITLES.items():
         if section not in grouped:
             continue

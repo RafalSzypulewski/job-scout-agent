@@ -85,11 +85,12 @@ def test_facts_of_one_entry_are_grouped_under_one_heading():
     ]
 
 
-def test_facts_about_the_person_go_under_the_summary():
+def test_facts_about_the_person_are_not_printed_as_bullets():
     tailored = copy.deepcopy(TAILORED)
-    tailored["sections"] = [{"title": "x", "bullets": [{"text": "about me", "fact_id": "about-1"}]}]
+    tailored["sections"] = [{"bullets": [{"text": "about me", "fact_id": "about-1"}]}]
     blocks = cv_layout.build(tailored, CV)
-    assert blocks[3:6] == [Block("heading", "Summary"), Block("paragraph", TAILORED["summary"]), Block("bullet", "about me")]
+    assert "about me" not in [b.text for b in blocks]
+    assert [b.text for b in blocks if b.kind == "heading"] == ["Summary"]
 
 
 @pytest.mark.parametrize("entry, expected", [
