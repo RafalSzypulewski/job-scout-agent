@@ -32,7 +32,7 @@ EXPECTED_BLOCKS = [
     Block("entry", "Previous role (also non-IT: it shows transferable skills) — Company Name | 06/2020 – 12/2022"),
     Block("bullet", "Earlier role with transferable skills."),
     Block("heading", "Personal Projects"),
-    Block("entry", "job-scout-agent"),
+    Block("entry", "job-scout-agent | https://github.com/your-login/job-scout-agent"),
     Block("bullet", "Built a Python job-search agent: email alerts, de-duplication, scoring, daily digest."),
     Block("bullet", "Wrote its pytest suite, run in GitHub Actions on two Python versions."),
     Block("note", "I hereby consent to the processing of my personal data for the purposes of the recruitment"
@@ -99,6 +99,12 @@ def test_facts_about_the_person_go_under_the_summary():
 ])
 def test_dates_are_printed_as_month_slash_year(entry, expected):
     assert cv_layout._heading("education", entry) == expected
+
+
+def test_project_heading_shows_url_instead_of_dates():
+    project = {"name": "job-scout-agent", "url": "https://github.com/x/job-scout-agent", "start": "2026-10"}
+    assert cv_layout._heading("projects", project) == "job-scout-agent | https://github.com/x/job-scout-agent"
+    assert cv_layout._heading("projects", {"name": "job-scout-agent"}) == "job-scout-agent"
 
 
 def test_optional_person_fields_and_clause_can_be_missing():

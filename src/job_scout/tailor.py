@@ -35,13 +35,16 @@ Rules:
 - You may select, reorder and rephrase facts, and use the ad's keywords where they are true for the fact.
   Never add a skill, tool, number or responsibility that the fact does not state.
 - Do not write dates or periods in bullets (no "from March 2025 to ..."); the CV prints dates next to each job.
+- Skills: add a bullet for each skill in <master_cv> that the ad asks for. Its fact_id is the skill's id
+  and its text is the skill's name only, without the level.
+- The CV titles and orders its sections itself; just group the bullets in sections.
 - Put the most relevant facts first and leave out facts that do not help for this ad.
 - summary: 2-3 sentences aimed at this role, based only on the facts.
 - gaps: requirements from <requirements> that no fact supports.
 - Write everything in English.
 
 Reply with JSON only, no other text, in this shape:
-{"summary": "...", "sections": [{"title": "...", "bullets": [{"text": "...", "fact_id": "..."}]}], "gaps": ["..."]}
+{"summary": "...", "sections": [{"bullets": [{"text": "...", "fact_id": "..."}]}], "gaps": ["..."]}
 
 <requirements>
 <<REQUIREMENTS>>

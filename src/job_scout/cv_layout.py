@@ -89,7 +89,9 @@ def _heading(section: str, entry: dict) -> str:
     else:
         name = entry["name"]
     start, end = entry.get("start"), entry.get("end")
-    if section == "projects" or not start:  # personal projects are printed without dates
+    if section == "projects":  # no dates for personal projects; the link goes where dates would
+        return f"{name} | {entry['url']}" if entry.get("url") else name
+    if not start:
         return name
     return f"{name} | {_month(start)} – {_month(end)}" if end else f"{name} | {_month(start)}"
 
