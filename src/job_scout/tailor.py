@@ -34,6 +34,7 @@ Rules:
 - Every bullet comes from one fact and cites its id in "fact_id". Ids are the "id" fields in <master_cv>.
 - You may select, reorder and rephrase facts, and use the ad's keywords where they are true for the fact.
   Never add a skill, tool, number or responsibility that the fact does not state.
+- Do not write dates or periods in bullets (no "from March 2025 to ..."); the CV prints dates next to each job.
 - Put the most relevant facts first and leave out facts that do not help for this ad.
 - summary: 2-3 sentences aimed at this role, based only on the facts.
 - gaps: requirements from <requirements> that no fact supports.

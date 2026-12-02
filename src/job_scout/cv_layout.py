@@ -13,6 +13,19 @@ class Block:
     text: str
 
 
+# Master CV section -> printed title, in print order. Titles and order are fixed here,
+# not left to the AI: the section a bullet's fact comes from decides where it goes.
+SECTION_TITLES = {
+    "skills": "Skills",
+    "experience": "Experience",
+    "projects": "Personal Projects",
+    "education": "Education",
+    "courses": "Courses",
+    "languages": "Languages",
+    "interests": "Interests",
+}
+
+
 def build(tailored: dict, cv: dict) -> list[Block]:
     person = cv["person"]
     blocks = [Block("name", person["name"])]
@@ -23,16 +36,24 @@ def build(tailored: dict, cv: dict) -> list[Block]:
     blocks.append(Block("contact", " | ".join(c for c in contact if c)))
     blocks += [Block("heading", "Summary"), Block("paragraph", tailored["summary"])]
 
-    entry_of = _entry_headings(cv)
-    for section in tailored["sections"]:
-        blocks.append(Block("heading", section["title"]))
-        current = None
-        for bullet in section["bullets"]:
-            entry = entry_of.get(bullet["fact_id"])
-            if entry and entry != current:
-                blocks.append(Block("entry", entry))
-            current = entry
-            blocks.append(Block("bullet", bullet["text"]))
+    # section -> entry heading (None for sections without entries) -> bullet texts, in the AI's order
+    grouped: dict[str, dict[str | None, list[str]]] = {}
+    where = _locations(cv)
+    for tailored_section in tailored["sections"]:
+        for bullet in tailored_section["bullets"]:
+            section, heading = where[bullet["fact_id"]]
+            grouped.setdefault(section, {}).setdefault(heading, []).append(bullet["text"])
+
+    # Facts about the person as a whole belong with the summary.
+    blocks += [Block("bullet", text) for texts in grouped.pop("about", {}).values() for text in texts]
+    for section, title in SECTION_TITLES.items():
+        if section not in grouped:
+            continue
+        blocks.append(Block("heading", title))
+        for heading, texts in grouped[section].items():
+            if heading:
+                blocks.append(Block("entry", heading))
+            blocks += [Block("bullet", text) for text in texts]
 
     clause = cv.get("consent_clause")
     if clause:
@@ -40,16 +61,17 @@ def build(tailored: dict, cv: dict) -> list[Block]:
     return blocks
 
 
-def _entry_headings(cv: dict) -> dict[str, str]:
-    """Fact id (and entry id) -> heading of the job, project or school it belongs to."""
-    headings = {}
-    for section in ("experience", "projects", "education"):
+def _locations(cv: dict) -> dict[str, tuple[str, str | None]]:
+    """Fact id (and entry id) -> its master CV section and the heading of the job,
+    project or school it belongs to (None for sections whose items have no entry)."""
+    locations = {}
+    for section in ("about", "experience", "projects", "education", "courses", "skills", "languages", "interests"):
         for entry in cv.get(section) or []:
-            heading = _heading(section, entry)
-            headings[entry["id"]] = heading
+            heading = _heading(section, entry) if section in ("experience", "projects", "education") else None
+            locations[entry["id"]] = (section, heading)
             for fact in entry.get("facts") or []:
-                headings[fact["id"]] = heading
-    return headings
+                locations[fact["id"]] = (section, heading)
+    return locations
 
 
 def _heading(section: str, entry: dict) -> str:
@@ -60,6 +82,6 @@ def _heading(section: str, entry: dict) -> str:
     else:
         name = entry["name"]
     start, end = entry.get("start"), entry.get("end")
-    if not start:
+    if section == "projects" or not start:  # personal projects are printed without dates
         return name
     return f"{name} | {start} – {end}" if end else f"{name} | {start}"

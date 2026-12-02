@@ -23,19 +23,19 @@ EXPECTED_BLOCKS = [
           " | https://github.com/your-login | https://www.linkedin.com/in/your-login"),
     Block("heading", "Summary"),
     Block("paragraph", TAILORED["summary"]),
+    Block("heading", "Skills"),
+    Block("bullet", "Python (working)"),
+    Block("bullet", "Playwright (basic)"),
     Block("heading", "Experience"),
     Block("entry", "QA Engineer — Company Name | 2023-01 – present"),
     Block("bullet", "Designed and ran manual test cases, tracked defects in Jira."),
     Block("bullet", "Automated regression checks with Playwright and TypeScript in CI."),
     Block("entry", "Previous role (also non-IT: it shows transferable skills) — Company Name | 2020-06 – 2022-12"),
     Block("bullet", "Earlier role with transferable skills."),
-    Block("heading", "Projects"),
-    Block("entry", "job-scout-agent | 2026-10 – present"),
+    Block("heading", "Personal Projects"),
+    Block("entry", "job-scout-agent"),
     Block("bullet", "Built a Python job-search agent: email alerts, de-duplication, scoring, daily digest."),
     Block("bullet", "Wrote its pytest suite, run in GitHub Actions on two Python versions."),
-    Block("heading", "Skills"),
-    Block("bullet", "Python (working)"),
-    Block("bullet", "Playwright (basic)"),
     Block("note", "I hereby consent to the processing of my personal data for the purposes of the recruitment"
           " process in accordance with Regulation (EU) 2016/679 of the European Parliament and of the"
           " Council of 27 April 2016 (GDPR)."),
@@ -46,17 +46,40 @@ def test_layout_of_example():
     assert cv_layout.build(TAILORED, CV) == EXPECTED_BLOCKS
 
 
-def test_entry_heading_is_repeated_when_facts_are_not_adjacent():
+def test_sections_come_from_the_master_cv_not_the_ai_titles():
+    tailored = copy.deepcopy(TAILORED)
+    tailored["sections"] = [
+        {"title": "Projects", "bullets": [{"text": "p", "fact_id": "proj-job-scout-1"}]},
+        {"title": "Whatever", "bullets": [{"text": "s", "fact_id": "skill-python"}]},
+    ]
+    headings = [b.text for b in cv_layout.build(tailored, CV) if b.kind == "heading"]
+    assert headings == ["Summary", "Skills", "Personal Projects"]
+
+
+def test_facts_of_one_entry_are_grouped_under_one_heading():
     tailored = copy.deepcopy(TAILORED)
     tailored["sections"] = [{"title": "Experience", "bullets": [
         {"text": "a", "fact_id": "job-1-1"},
         {"text": "b", "fact_id": "job-2-1"},
         {"text": "c", "fact_id": "job-1-2"},
     ]}]
-    entries = [b.text for b in cv_layout.build(tailored, CV) if b.kind == "entry"]
-    assert [e.split(" | ")[0].split(" — ")[0] for e in entries] == [
-        "QA Engineer", "Previous role (also non-IT: it shows transferable skills)", "QA Engineer"
+    blocks = cv_layout.build(tailored, CV)
+    assert [(b.kind, b.text) for b in blocks[5:]][:7] == [
+        ("heading", "Experience"),
+        ("entry", "QA Engineer — Company Name | 2023-01 – present"),
+        ("bullet", "a"),
+        ("bullet", "c"),
+        ("entry", "Previous role (also non-IT: it shows transferable skills) — Company Name | 2020-06 – 2022-12"),
+        ("bullet", "b"),
+        ("note", blocks[-1].text),
     ]
+
+
+def test_facts_about_the_person_go_under_the_summary():
+    tailored = copy.deepcopy(TAILORED)
+    tailored["sections"] = [{"title": "x", "bullets": [{"text": "about me", "fact_id": "about-1"}]}]
+    blocks = cv_layout.build(tailored, CV)
+    assert blocks[3:6] == [Block("heading", "Summary"), Block("paragraph", TAILORED["summary"]), Block("bullet", "about me")]
 
 
 def test_optional_person_fields_and_clause_can_be_missing():
