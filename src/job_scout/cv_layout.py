@@ -39,10 +39,13 @@ def build(tailored: dict, cv: dict) -> list[Block]:
     # section -> entry heading (None for sections without entries) -> bullet texts, in the AI's order
     grouped: dict[str, dict[str | None, list[str]]] = {}
     where = _locations(cv)
+    skill_names = {skill["id"]: skill["name"] for skill in cv.get("skills") or []}
     for tailored_section in tailored["sections"]:
         for bullet in tailored_section["bullets"]:
             section, heading = where[bullet["fact_id"]]
-            grouped.setdefault(section, {}).setdefault(heading, []).append(bullet["text"])
+            # A skill is printed as its master CV name, whatever the AI wrote.
+            text = skill_names[bullet["fact_id"]] if section == "skills" else bullet["text"]
+            grouped.setdefault(section, {}).setdefault(heading, []).append(text)
 
     # Facts about the person as a whole belong with the summary.
     blocks += [Block("bullet", text) for texts in grouped.pop("about", {}).values() for text in texts]
@@ -50,6 +53,10 @@ def build(tailored: dict, cv: dict) -> list[Block]:
         if section not in grouped:
             continue
         blocks.append(Block("heading", title))
+        if section == "skills":  # one line, as ATS keyword matching reads it best
+            names = list(dict.fromkeys(grouped[section][None]))
+            blocks.append(Block("paragraph", ", ".join(names)))
+            continue
         for heading, texts in grouped[section].items():
             if heading:
                 blocks.append(Block("entry", heading))

@@ -24,8 +24,7 @@ EXPECTED_BLOCKS = [
     Block("heading", "Summary"),
     Block("paragraph", TAILORED["summary"]),
     Block("heading", "Skills"),
-    Block("bullet", "Python (working)"),
-    Block("bullet", "Playwright (basic)"),
+    Block("paragraph", "Python, Playwright"),
     Block("heading", "Experience"),
     Block("entry", "QA Engineer — Company Name | 2023-01 – present"),
     Block("bullet", "Designed and ran manual test cases, tracked defects in Jira."),
@@ -54,6 +53,17 @@ def test_sections_come_from_the_master_cv_not_the_ai_titles():
     ]
     headings = [b.text for b in cv_layout.build(tailored, CV) if b.kind == "heading"]
     assert headings == ["Summary", "Skills", "Personal Projects"]
+
+
+def test_skills_are_one_comma_separated_line_of_master_cv_names():
+    tailored = copy.deepcopy(TAILORED)
+    tailored["sections"] = [{"title": "Skills", "bullets": [
+        {"text": "Playwright (basic)", "fact_id": "skill-playwright"},
+        {"text": "Python (working)", "fact_id": "skill-python"},
+        {"text": "Playwright again", "fact_id": "skill-playwright"},
+    ]}]
+    blocks = cv_layout.build(tailored, CV)
+    assert blocks[5:7] == [Block("heading", "Skills"), Block("paragraph", "Playwright, Python")]
 
 
 def test_facts_of_one_entry_are_grouped_under_one_heading():
@@ -103,7 +113,7 @@ def test_docx_has_every_block_in_order(tmp_path):
     assert doc.paragraphs[3].runs[0].font.all_caps
     assert doc.paragraphs[4].alignment is None  # body text stays left-aligned
     assert doc.paragraphs[0].alignment == WD_ALIGN_PARAGRAPH.CENTER
-    assert doc.paragraphs[7].style.name == "List Bullet"
+    assert doc.paragraphs[9].style.name == "List Bullet"
 
 
 def test_docx_entry_without_dates_has_no_tab(tmp_path):
