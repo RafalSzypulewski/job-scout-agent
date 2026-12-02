@@ -91,4 +91,12 @@ def _heading(section: str, entry: dict) -> str:
     start, end = entry.get("start"), entry.get("end")
     if section == "projects" or not start:  # personal projects are printed without dates
         return name
-    return f"{name} | {start} – {end}" if end else f"{name} | {start}"
+    return f"{name} | {_month(start)} – {_month(end)}" if end else f"{name} | {_month(start)}"
+
+
+def _month(value: str) -> str:
+    """'2021-08' -> '08/2021' (the Europass style); 'present' -> 'Present'."""
+    if value == "present":
+        return "Present"
+    year, month = value.split("-")
+    return f"{month}/{year}"

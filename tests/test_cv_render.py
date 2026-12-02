@@ -26,10 +26,10 @@ EXPECTED_BLOCKS = [
     Block("heading", "Skills"),
     Block("paragraph", "Python, Playwright"),
     Block("heading", "Experience"),
-    Block("entry", "QA Engineer — Company Name | 2023-01 – present"),
+    Block("entry", "QA Engineer — Company Name | 01/2023 – Present"),
     Block("bullet", "Designed and ran manual test cases, tracked defects in Jira."),
     Block("bullet", "Automated regression checks with Playwright and TypeScript in CI."),
-    Block("entry", "Previous role (also non-IT: it shows transferable skills) — Company Name | 2020-06 – 2022-12"),
+    Block("entry", "Previous role (also non-IT: it shows transferable skills) — Company Name | 06/2020 – 12/2022"),
     Block("bullet", "Earlier role with transferable skills."),
     Block("heading", "Personal Projects"),
     Block("entry", "job-scout-agent"),
@@ -76,10 +76,10 @@ def test_facts_of_one_entry_are_grouped_under_one_heading():
     blocks = cv_layout.build(tailored, CV)
     assert [(b.kind, b.text) for b in blocks[5:]][:7] == [
         ("heading", "Experience"),
-        ("entry", "QA Engineer — Company Name | 2023-01 – present"),
+        ("entry", "QA Engineer — Company Name | 01/2023 – Present"),
         ("bullet", "a"),
         ("bullet", "c"),
-        ("entry", "Previous role (also non-IT: it shows transferable skills) — Company Name | 2020-06 – 2022-12"),
+        ("entry", "Previous role (also non-IT: it shows transferable skills) — Company Name | 06/2020 – 12/2022"),
         ("bullet", "b"),
         ("note", blocks[-1].text),
     ]
@@ -90,6 +90,15 @@ def test_facts_about_the_person_go_under_the_summary():
     tailored["sections"] = [{"title": "x", "bullets": [{"text": "about me", "fact_id": "about-1"}]}]
     blocks = cv_layout.build(tailored, CV)
     assert blocks[3:6] == [Block("heading", "Summary"), Block("paragraph", TAILORED["summary"]), Block("bullet", "about me")]
+
+
+@pytest.mark.parametrize("entry, expected", [
+    ({"school": "PB", "degree": "BEng", "start": "2016-10", "end": "2020-06"}, "BEng — PB | 10/2016 – 06/2020"),
+    ({"school": "PB", "start": "2016-10"}, "PB | 10/2016"),
+    ({"school": "PB"}, "PB"),
+])
+def test_dates_are_printed_as_month_slash_year(entry, expected):
+    assert cv_layout._heading("education", entry) == expected
 
 
 def test_optional_person_fields_and_clause_can_be_missing():
@@ -129,7 +138,7 @@ def test_pdf_contains_text_with_polish_letters(tmp_path):
     text = PdfReader(path).pages[0].extract_text()
     assert "First Last" in text
     assert "SUMMARY" in text  # section headings are printed in capitals
-    assert "2023-01 – present" in text
+    assert "01/2023 – Present" in text
     assert "Gdańsk" in text  # names keep their Polish letters in the English CV
     assert "I hereby consent" in text
 
